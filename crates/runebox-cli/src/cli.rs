@@ -534,6 +534,8 @@ exit zero."
         long_about = "Read a portable evidence package or signed Chronicle bundle and print a
 reviewable TOML draft. Denied and approval-gated actions retain their
 verdict; --include-allowed also proposes exact rules for observed allows.
+Egress denials become exact [[network.rule]] allows with counts and first-seen
+times as comments.
 No policy file is modified automatically."
     )]
     Learn {
