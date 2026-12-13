@@ -26,11 +26,10 @@ on:
           - sandbox-image
           - runtime-images
 
+# Each job asks for what it needs. id-token: write (cosign keyless signing
+# through GitHub OIDC) goes only to the jobs that sign.
 permissions:
-  contents: write
-  packages: write
-  # Required for cosign keyless (Fulcio/Rekor) signing via GitHub OIDC.
-  id-token: write
+  contents: read
 
 env:
   REGISTRY: ghcr.io
@@ -265,6 +264,9 @@ jobs:
     needs: [verify, image-security, binaries]
     if: ${{ inputs.mode != 'sandbox-image' && inputs.mode != 'runtime-images' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -550,9 +552,7 @@ jobs:
           echo "DIGEST=${digest}" >> "$GITHUB_ENV"
           docker buildx imagetools inspect "${REGISTRY}/${IMAGE}:${TAG}"
       - name: Sign image with cosign (keyless)
-        env:
-          COSIGN_YES: "true"
-        run: cosign sign "${REGISTRY}/${IMAGE}@${DIGEST}"
+        run: cosign sign --yes "${REGISTRY}/${IMAGE}@${DIGEST}"
       - name: Promote stable image to latest
         if: ${{ env.MODE == 'sandbox-image' || env.MODE == 'runtime-images' || !contains(env.RELEASE_REF, '-') }}
         run: docker buildx imagetools create -t "${REGISTRY}/${IMAGE}:latest" "${REGISTRY}/${IMAGE}@${DIGEST}"
@@ -580,6 +580,9 @@ jobs:
     needs: [publish, images-merge]
     if: ${{ (inputs.mode || 'release') == 'release' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -626,6 +629,8 @@ jobs:
     needs: [publish]
     if: ${{ (inputs.mode || 'release') == 'release' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
