@@ -58,14 +58,13 @@ pub enum SessionState {
 impl SessionState {
     /// Reports whether `self -> next` is a legal transition.
     pub fn can_transition(self, next: Self) -> bool {
-        use SessionState::*;
         matches!(
             (self, next),
-            (Creating, Running | Terminating)
-                | (Running, Sleeping | Terminating)
-                | (Sleeping, Waking | Terminating)
-                | (Waking, Running | Terminating)
-                | (Terminating, Terminated)
+            (Self::Creating, Self::Running | Self::Terminating)
+                | (Self::Running, Self::Sleeping | Self::Terminating)
+                | (Self::Sleeping, Self::Waking | Self::Terminating)
+                | (Self::Waking, Self::Running | Self::Terminating)
+                | (Self::Terminating, Self::Terminated)
         )
     }
 
