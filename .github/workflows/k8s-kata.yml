@@ -1,0 +1,204 @@
+name: k8s-kata
+
+# Endpoint `binaries` on Kubernetes under Kata (tests/k8s_binaries.rs).
+# Kata needs KVM, which GitHub-hosted Ubuntu runners expose; the kind node
+# is privileged and sees the runner's /dev/kvm. kata-fc is not here: it
+# needs containerd's devmapper snapshotter, which kind's containerd is built
+# without (see docs/isolation.md).
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/k8s-kata.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-kata-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: "1.95"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+  KATA_VERSION: 4.4.0
+  KATA_SHA256: ccbc0cbc591089d0c57012b78da64b23ef43e0bac0f869dc7bfebe8588c33986
+  CLUSTER: rb-kata
+  NODE: rb-kata-control-plane
+
+jobs:
+  binaries:
+    name: endpoint binaries (${{ matrix.runtime }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: kata-qemu
+            config: configuration-qemu-runtime-rs.toml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # Load before the kind node starts, so its /dev has the nodes.
+          sudo modprobe -a vhost_vsock vhost_net
+          ls -l /dev/kvm /dev/vhost-vsock /dev/vhost-net
+          uname -r; nproc; free -m
+
+      - name: Install kind
+        run: |
+          curl -fsSLo kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          echo "${KIND_SHA256}  kind" | sha256sum -c -
+          sudo install -m 0755 kind /usr/local/bin/kind && rm kind
+
+      - name: Build images
+        run: |
+          docker build -f deploy/Dockerfile.egress -t runebox-egress:kata .
+          printf 'FROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends curl wget python3 && rm -rf /var/lib/apt/lists/*\n' \
+            | docker build -t rw-bin-sandbox:test -
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install "${RUST_TOOLCHAIN}" --profile minimal
+          rustup default "${RUST_TOOLCHAIN}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the test
+        run: |
+          cargo test --locked -p runebox-controlplane --test k8s_binaries --no-run --message-format=json \
+            | jq -r 'select(.profile.test == true and .target.name == "k8s_binaries") | .executable' > test-bin
+          cat test-bin
+
+      - name: Create the kind cluster
+        run: kind create cluster --name "${CLUSTER}" --wait 120s
+
+      - name: Install Kata
+        run: |
+          curl -fsSLo kata.tar.zst "https://github.com/kata-containers/kata-containers/releases/download/${KATA_VERSION}/kata-static-${KATA_VERSION}-amd64.tar.zst"
+          echo "${KATA_SHA256}  kata.tar.zst" | sha256sum -c -
+          zstd -dc kata.tar.zst | docker exec -i "${NODE}" tar -x -C / ./opt/kata
+          rm kata.tar.zst
+
+      - name: Configure the Kata runtime
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          CONFIG: ${{ matrix.config }}
+        run: |
+          docker exec -i -e RUNTIME="${RUNTIME}" -e CONFIG="${CONFIG}" "${NODE}" bash -euxo pipefail <<'EOF'
+          # runtime-rs reads the first existing runtime-rs/configuration.toml,
+          # whatever the shim is called (docs/isolation.md).
+          c=/etc/kata-containers/runtime-rs/configuration.toml
+          mkdir -p "$(dirname "$c")"
+          cp "/opt/kata/share/defaults/kata-containers/runtime-rs/$CONFIG" "$c"
+          # Nested KVM boots slowly: give the guest agent time to come up,
+          # and log the guest console.
+          sed -i 's/^reconnect_timeout_ms *=.*/reconnect_timeout_ms = 90000/; s/^#* *enable_debug *=.*/enable_debug = true/' "$c"
+
+          # QEMU backs guest memory with /dev/shm (shared with virtiofsd);
+          # Docker gives the node 64 MiB, and KVM_RUN then fails with EFAULT.
+          mount -o remount,size=8G /dev/shm
+
+          # runtime-rs manages systemd cgroups over the system bus, which
+          # the kind node does not run.
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends dbus >/dev/null
+          systemctl start dbus.socket dbus.service
+
+          cat >>/etc/containerd/config.toml <<TOML
+
+          [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.$RUNTIME]
+            runtime_type = "io.containerd.$RUNTIME.v2"
+            runtime_path = "/opt/kata/runtime-rs/bin/containerd-shim-kata-v2"
+            privileged_without_host_devices = true
+            pod_annotations = ["io.katacontainers.*"]
+          TOML
+          systemctl restart containerd
+          for i in $(seq 30); do ctr version >/dev/null 2>&1 && break; sleep 1; done
+          EOF
+          kubectl wait --for=condition=Ready node --all --timeout=120s
+          kubectl apply -f - <<EOF
+          apiVersion: node.k8s.io/v1
+          kind: RuntimeClass
+          metadata:
+            name: ${RUNTIME}
+          handler: ${RUNTIME}
+          overhead:
+            podFixed:
+              cpu: 250m
+              memory: 160Mi
+          EOF
+
+      - name: Load images
+        run: kind load docker-image runebox-egress:kata rw-bin-sandbox:test --name "${CLUSTER}"
+
+      - name: Smoke test (guest kernel)
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          kubectl run kata-smoke --image=rw-bin-sandbox:test --image-pull-policy=Never --restart=Never \
+            --overrides="{\"spec\":{\"runtimeClassName\":\"${RUNTIME}\"}}" -- sh -c 'uname -r; grep -m1 -o hypervisor /proc/cpuinfo'
+          kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/kata-smoke --timeout=180s \
+            || { kubectl describe pod kata-smoke; exit 1; }
+          echo "guest kernel: $(kubectl logs kata-smoke | head -1), host kernel: $(uname -r)"
+          kubectl delete pod kata-smoke --wait=false
+
+      - name: Endpoint binaries under ${{ matrix.runtime }}
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          # Keep the Pods' logs: the test removes its Citadels on the way out.
+          mkdir -p pod-logs
+          ( while sleep 3; do
+              for p in $(kubectl -n runebox get pods -o name 2>/dev/null); do
+                kubectl -n runebox logs "$p" --all-containers --prefix > "pod-logs/${p#pod/}.log" 2>&1 || true
+              done
+            done ) &
+          # The Citadel NetworkPolicy keeps Pods off private ranges (the kind
+          # network included), so the test serves the upstream on a second
+          # Docker network with a documentation range (TEST-NET-3) that the
+          # node is also on.
+          docker network create --subnet 203.0.113.0/24 rb-upstream
+          docker network connect --ip 203.0.113.2 rb-upstream "${NODE}"
+          kind get kubeconfig --internal --name "${CLUSTER}" > kubeconfig
+          . /etc/os-release
+          run_test() {
+            docker create --name rb-test --network kind \
+              -v "$(cat test-bin):/k8s_binaries:ro" \
+              -v "$PWD/kubeconfig:/kubeconfig:ro" -e KUBECONFIG=/kubeconfig \
+              -e RUNEBOX_TEST_K8S=1 -e RUNEBOX_KUBE_CONTEXT="kind-${CLUSTER}" \
+              -e RUNEBOX_EGRESS_IMAGE=runebox-egress:kata -e RUNEBOX_EGRESS_PULL_POLICY=Never \
+              -e RW_IT_SANDBOX_IMAGE=rw-bin-sandbox:test -e RW_IT_RUNTIME_CLASS="$1" \
+              -e RW_IT_UPSTREAM_IP=203.0.113.10 \
+              "ubuntu:${VERSION_ID}" /k8s_binaries --nocapture
+            docker network connect --ip 203.0.113.10 rb-upstream rb-test
+            echo "runtime class: ${1:-default}"
+            rc=0; docker start -a rb-test || rc=$?
+            docker rm -f rb-test >/dev/null
+            return "$rc"
+          }
+          # runc first, as a baseline for the cluster and the upstream path.
+          run_test ""
+          rm -f pod-logs/*
+          run_test "${RUNTIME}"
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          tail -n 60 pod-logs/*.log 2>/dev/null || true
+          for ns in $(kubectl get ns -o name | grep -i runebox | cut -d/ -f2); do
+            kubectl -n "$ns" describe pods || true
+            kubectl -n "$ns" get events --sort-by=.lastTimestamp || true
+          done
+          docker exec "${NODE}" journalctl -u containerd --no-pager -n 100 || true
+          docker exec "${NODE}" sh -c 'journalctl -t kata --no-pager | tail -100' || true
