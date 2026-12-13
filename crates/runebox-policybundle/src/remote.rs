@@ -38,9 +38,10 @@ impl Repository {
     /// Connects anonymously to `reference`'s repository, over plain HTTP when
     /// `plain_http` is set.
     pub async fn new(reference: &Reference, plain_http: bool) -> Self {
-        // reqwest is built without a bundled crypto provider; use ring like
-        // the rest of the workspace. Failure means one is already installed.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // reqwest is built without a bundled crypto provider. Building a
+        // rustls config installs the crate-feature provider (ring, the only
+        // one compiled in) as the process default if none is set yet.
+        let _ = rustls::ClientConfig::builder();
         let client = Client::new(ClientConfig {
             protocol: if plain_http {
                 ClientProtocol::Http

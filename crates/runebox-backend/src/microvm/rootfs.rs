@@ -140,9 +140,10 @@ impl ImageStore {
     }
 
     fn client() -> Client {
-        // reqwest is built without a bundled crypto provider; use ring like
-        // the rest of the workspace. Failure means one is already installed.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // reqwest is built without a bundled crypto provider. Building a
+        // rustls config installs the crate-feature provider (ring, the only
+        // one compiled in) as the process default if none is set yet.
+        let _ = rustls::ClientConfig::builder();
         let arch = oci_arch();
         Client::new(ClientConfig {
             protocol: ClientProtocol::Https,

@@ -80,14 +80,9 @@ pub(crate) fn default_tls() -> Arc<rustls::ClientConfig> {
 /// Builds a rustls client config (ring provider, safe defaults) trusting
 /// `roots`.
 pub fn tls_client_config(roots: rustls::RootCertStore) -> rustls::ClientConfig {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    match rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-    {
-        Ok(b) => b.with_root_certificates(roots).with_no_client_auth(),
-        // The ring provider always supports the safe defaults.
-        Err(_) => unreachable!("ring provider lacks default protocol versions"),
-    }
+    rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth()
 }
 
 impl Proxy {

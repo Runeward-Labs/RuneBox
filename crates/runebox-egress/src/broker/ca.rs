@@ -124,11 +124,9 @@ impl SandboxCa {
         roots
             .add(self.cert_der.clone())
             .map_err(|e| CaError::Mismatch(format!("CA certificate: {e}")))?;
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let verifier =
-            rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
-                .build()
-                .map_err(|e| CaError::Mismatch(e.to_string()))?;
+        let verifier = rustls::client::WebPkiServerVerifier::builder(Arc::new(roots))
+            .build()
+            .map_err(|e| CaError::Mismatch(e.to_string()))?;
         let name = rustls::pki_types::ServerName::try_from(PROBE)
             .map_err(|e| CaError::Mismatch(e.to_string()))?;
         verifier
@@ -173,9 +171,7 @@ impl SandboxCa {
 
     fn mint(&self, host: &str) -> Result<rustls::ServerConfig, CaError> {
         let (leaf, key_der) = self.mint_leaf(host)?;
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()?
+        let mut cfg = rustls::ServerConfig::builder()
             .with_no_client_auth()
             .with_single_cert(vec![leaf, self.cert_der.clone()], key_der)?;
         cfg.alpn_protocols = vec![b"http/1.1".to_vec()];

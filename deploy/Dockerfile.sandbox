@@ -9,7 +9,7 @@
 # natively for the target platform (no --platform=$BUILDPLATFORM: the
 # Alpine/musl toolchain links static binaries for the runtime stage below
 # without a cross linker).
-FROM rust:1.100-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33 AS rust-build
+FROM rust:1.100-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS rust-build
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && install -D -m 0755 target/release/runebox-supervisor /out/runebox-supervisor \
     && install -D -m 0755 target/release/runebox-browser /out/runebox-browser
 
-FROM alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 RUN apk upgrade --no-cache \
     && apk add --no-cache chromium ca-certificates curl python3 'nodejs>=24.22.1-r0' 'brotli-libs>=1.2.1-r0'
 COPY --from=rust-build /out/runebox-browser /usr/local/bin/runebox-browser
