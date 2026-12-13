@@ -211,6 +211,8 @@ runebox policy learn run.json > proposed-policy.toml
 
 `policy learn` never edits a policy automatically. It verifies the evidence first, skips redacted
 actions, produces exact matches, and requires a human to review and broaden them.
+Strict-egress denials become exact `[[network.rule]]` allows (never for a host the trail also
+allowed), and binary-attribution refusals show the `[[endpoint]]` `binaries` change.
 
 ## Security posture
 

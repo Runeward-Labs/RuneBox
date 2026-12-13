@@ -1,0 +1,202 @@
+{
+  "key_id": "c392d4e93fd784fd",
+  "public_key": "zrCtZ3YlNzjxSED/FwD/L0mQKr2fI5a2EIFKiwnPDVo=",
+  "scope": "session:s-1",
+  "events": [
+    {
+      "seq": 1,
+      "time": "2026-09-21T14:13:20Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "egress",
+      "action": "pypi.org",
+      "verdict": "allow",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "meta": {
+        "allow": "true",
+        "host": "pypi.org"
+      },
+      "redacted": false,
+      "prev_hash": "",
+      "hash": "c5c61e90f237bdba5902c78d5c9ddcaf7f67d37de2e91adabb0c55cb352d9102",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "NY+OC5xOYjBHV1Fs+/6u6v7i5AFgEgK+3ZhrnFllcH9TsQao9hJIcSlZyRsy12KzxCESwyKdLVYrVa4AhO6IAg=="
+    },
+    {
+      "seq": 2,
+      "time": "2026-09-21T14:13:30Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "egress",
+      "action": "api.example.com",
+      "verdict": "deny",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "meta": {
+        "allow": "false",
+        "host": "api.example.com",
+        "reason_code": "denied"
+      },
+      "redacted": false,
+      "prev_hash": "c5c61e90f237bdba5902c78d5c9ddcaf7f67d37de2e91adabb0c55cb352d9102",
+      "hash": "0dbf75ffd3fd5f356969a2f2842129c93e9fd0e6963693d90e827e6f0cbfec14",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "hpCaT1Sk/+CBaaQYVeS3bR2zrjEtgTaacuiKMkh6LvcDOZdOCVHD3uPNfqTkgd/gXe2xxpAUKa47c1ji7NEACw=="
+    },
+    {
+      "seq": 3,
+      "time": "2026-09-21T14:13:40Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "egress",
+      "action": "a.cdn.example.net",
+      "verdict": "deny",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "meta": {
+        "allow": "false",
+        "host": "a.cdn.example.net",
+        "reason_code": "denied"
+      },
+      "redacted": false,
+      "prev_hash": "0dbf75ffd3fd5f356969a2f2842129c93e9fd0e6963693d90e827e6f0cbfec14",
+      "hash": "9ac2338a63850ca79d9297ec95097e4a3b3bc1c65fd514c3eee55a8195b60c38",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "M3/+3v72LBC/Y9m9eIXsZZKTspHKmxbZmFjpzwxQVn/x8D2xI4zzSjkq6f66KkN+VTDGVXJx20osw4Qzo93ECA=="
+    },
+    {
+      "seq": 4,
+      "time": "2026-09-21T14:13:50Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "egress",
+      "action": "b.cdn.example.net",
+      "verdict": "deny",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "meta": {
+        "allow": "false",
+        "host": "b.cdn.example.net",
+        "reason_code": "denied"
+      },
+      "redacted": false,
+      "prev_hash": "9ac2338a63850ca79d9297ec95097e4a3b3bc1c65fd514c3eee55a8195b60c38",
+      "hash": "c7a5e66ff1e42743e22ef4e56bde8bb5627ad955e340e3fc4664c4a22074ef4f",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "SU5PjUsORHwP3WUbGebBa+f2wXMLa2LRyrQ5L3b/AMhluuY8sT0qcpFGDDXX4/CZfUTS2yUa8OwCQqF4PTdcAA=="
+    },
+    {
+      "seq": 5,
+      "time": "2026-09-21T14:14:00Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "egress",
+      "action": "api.example.com",
+      "verdict": "deny",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "meta": {
+        "allow": "false",
+        "host": "api.example.com",
+        "reason_code": "denied"
+      },
+      "redacted": false,
+      "prev_hash": "c7a5e66ff1e42743e22ef4e56bde8bb5627ad955e340e3fc4664c4a22074ef4f",
+      "hash": "bcaf32c3ff7ec1d85d4f5b2da08da5ca5cb0c906612a8deed6b423a93f848506",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "UEl/9j/RP2diO+KZ/v4OI1YHUwTi5IEyXO7mso8uiMMGCg1GGpxZflkr/rEnDKIfZN0xSMv60/1aRNyVIDLvAw=="
+    },
+    {
+      "seq": 6,
+      "time": "2026-09-21T14:14:10Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "egress",
+      "action": "c.cdn.example.net",
+      "verdict": "deny",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "meta": {
+        "allow": "false",
+        "host": "c.cdn.example.net",
+        "reason_code": "denied"
+      },
+      "redacted": false,
+      "prev_hash": "bcaf32c3ff7ec1d85d4f5b2da08da5ca5cb0c906612a8deed6b423a93f848506",
+      "hash": "cc779bb2ee72d05f3d211a1979047d12489d16143d00f130934af40073736426",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "kbK/lXqNUrr20p5CJzDl+7XKGNIEw6ubLyGMfC0B4Z2Ou3URsjaKfUtK59EsKxVQgCp1thpOluj5UuF4MDwkDA=="
+    },
+    {
+      "seq": 7,
+      "time": "2026-09-21T14:14:20Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "egress",
+      "action": "pypi.org",
+      "verdict": "deny",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "meta": {
+        "allow": "false",
+        "host": "pypi.org",
+        "reason_code": "denied"
+      },
+      "redacted": false,
+      "prev_hash": "cc779bb2ee72d05f3d211a1979047d12489d16143d00f130934af40073736426",
+      "hash": "5a7a98a455eb1c441860cbddd4fb43f7cd4fcb766716dbe1a6cbbefbbfd067e1",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "aGTlbuZDbYs0rG92PiwcW+FaFL7CyqWHOSM9CXAdHUzXENZxeUr6JWJq/cjDZVxL6YG/231NLqkg01aTFRAbAw=="
+    },
+    {
+      "seq": 8,
+      "time": "2026-09-21T14:14:30Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "egress",
+      "action": "api.github.com",
+      "verdict": "deny",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "meta": {
+        "allow": "false",
+        "binaries": "/usr/bin/curl",
+        "binary": "/usr/bin/wget",
+        "endpoint": "gh",
+        "host": "api.github.com",
+        "reason_code": "binary"
+      },
+      "redacted": false,
+      "prev_hash": "5a7a98a455eb1c441860cbddd4fb43f7cd4fcb766716dbe1a6cbbefbbfd067e1",
+      "hash": "d3faad37d0c12229dae2f7a7c92cb86e3f43bbc9a9200c13bde36e06ce5aaf3a",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "dO1LHFKtYizg0WJxwvZr9LnY9U2A1bO0xUTjkbwN/03u0NMk7Z6B6Yz9TFqXxl3XWR8aQi4Qxjx5fEVpcQ/HBg=="
+    },
+    {
+      "seq": 9,
+      "time": "2026-09-21T14:14:40Z",
+      "session_id": "s-1",
+      "sandbox": "cit-a",
+      "profile": "strict",
+      "tool": "shell",
+      "action": "rm -rf /",
+      "verdict": "deny",
+      "exit_code": 0,
+      "duration_ms": 0,
+      "redacted": false,
+      "prev_hash": "d3faad37d0c12229dae2f7a7c92cb86e3f43bbc9a9200c13bde36e06ce5aaf3a",
+      "hash": "fd3b7ff0ea34e2cb01c574f06118cdaa8f632dbf02ea967377406036ed2548dc",
+      "key_id": "c392d4e93fd784fd",
+      "sig": "iMERgE+fOYzVN1p25hsCM404tew9UvmV6x9lCrPtD6OXJwqODz2AIRtVymmiLaX+diNwyXd0awugvbc9J88PCQ=="
+    }
+  ]
+}
