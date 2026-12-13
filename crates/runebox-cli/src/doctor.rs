@@ -135,6 +135,19 @@ pub enum Action {
         /// The image reference, digest included.
         image: String,
     },
+    /// Pin a tag-only image to the digest the engine resolved by editing
+    /// the Charter's image line. Changes a user file, so it runs only when
+    /// its check is named.
+    RepinImage {
+        /// The Charter file.
+        path: PathBuf,
+        /// 1-based line of the image value.
+        line: usize,
+        /// The current reference.
+        from: String,
+        /// The pinned reference.
+        to: String,
+    },
 }
 
 impl Action {
@@ -149,13 +162,16 @@ impl Action {
             ),
             Self::InstallCrds => "install the runebox CRDs into the current context".into(),
             Self::PullImage { runtime, image } => format!("{runtime} pull {image}"),
+            Self::RepinImage { path, line, to, .. } => {
+                format!("set image = {to} in {}:{line}", path.display())
+            }
         }
     }
 
     /// Changes something outside the config and state directories, so
     /// `fix` applies it only when the user names its check.
     pub fn needs_named_check(&self) -> bool {
-        matches!(self, Self::InstallCrds)
+        matches!(self, Self::InstallCrds | Self::RepinImage { .. })
     }
 
     async fn apply(&self) -> Result<()> {
@@ -173,6 +189,9 @@ impl Action {
             Self::InstallCrds => crate::doctor_backend::install_crds_current().await,
             Self::PullImage { runtime, image } => {
                 crate::doctor_charter::pull_image(runtime, image).await
+            }
+            Self::RepinImage { path, from, to, .. } => {
+                crate::doctor_repin::apply_repin(path, from, to)
             }
         }
     }
@@ -510,7 +529,9 @@ pub async fn run_doctor(config_dir: &str, requested: &str) -> Diagnosis {
     } else {
         d.push(ids::IMAGE, OK, image.clone(), vec![]);
     }
-    crate::doctor_charter::image_check(&mut d, &backend, image).await;
+    let file = (!p.source.as_os_str().is_empty())
+        .then(|| crate::doctor_repin::CharterFile::new(&p.source));
+    crate::doctor_charter::image_check(&mut d, &backend, image, file.as_ref()).await;
     d
 }
 
