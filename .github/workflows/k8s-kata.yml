@@ -2,7 +2,9 @@ name: k8s-kata
 
 # Endpoint `binaries` on Kubernetes under Kata (tests/k8s_binaries.rs).
 # Kata needs KVM, which GitHub-hosted Ubuntu runners expose; the kind node
-# is privileged and sees the runner's /dev/kvm.
+# is privileged and sees the runner's /dev/kvm. kata-fc is not here: it
+# needs containerd's devmapper snapshotter, which kind's containerd is built
+# without (see docs/isolation.md).
 
 on:
   workflow_dispatch:
@@ -25,10 +27,6 @@ env:
   KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
   KATA_VERSION: 4.4.0
   KATA_SHA256: ccbc0cbc591089d0c57012b78da64b23ef43e0bac0f869dc7bfebe8588c33986
-  # kind's containerd is built without devmapper; kata-fc swaps in the
-  # upstream build of the same version.
-  CONTAINERD_VERSION: 2.3.4
-  CONTAINERD_SHA256: 9d68969855fbf676cdb8ed758e420fb048d61f984f61de3e53eddfebe484d168
   CLUSTER: rb-kata
   NODE: rb-kata-control-plane
 
@@ -40,7 +38,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: [kata-qemu, kata-fc]
+        include:
+          - runtime: kata-qemu
+            config: configuration-qemu-runtime-rs.toml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -54,27 +54,6 @@ jobs:
           sudo modprobe -a vhost_vsock vhost_net
           ls -l /dev/kvm /dev/vhost-vsock /dev/vhost-net
           uname -r; nproc; free -m
-
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
-          df -h /
-
-      # Firecracker needs a block-device root filesystem: containerd's
-      # devmapper snapshotter on a loop-file thin pool.
-      - name: Thin pool for devmapper
-        if: matrix.runtime == 'kata-fc'
-        run: |
-          sudo modprobe dm_thin_pool
-          sudo mkdir -p /var/lib/rb-devmapper
-          sudo truncate -s 20G /var/lib/rb-devmapper/data
-          sudo truncate -s 1G /var/lib/rb-devmapper/meta
-          data=$(sudo losetup --find --show /var/lib/rb-devmapper/data)
-          meta=$(sudo losetup --find --show /var/lib/rb-devmapper/meta)
-          sectors=$(( $(sudo blockdev --getsize64 "$data") / 512 ))
-          sudo dmsetup create rb-pool \
-            --table "0 $sectors thin-pool $meta $data 128 32768 1 skip_block_zeroing"
-          sudo dmsetup status rb-pool
 
       - name: Install kind
         run: |
@@ -94,26 +73,13 @@ jobs:
           rustup default "${RUST_TOOLCHAIN}"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build the test
-        run: cargo test --locked -p runebox-controlplane --test k8s_binaries --no-run
+        run: |
+          cargo test --locked -p runebox-controlplane --test k8s_binaries --no-run --message-format=json \
+            | jq -r 'select(.profile.test == true and .target.name == "k8s_binaries") | .executable' > test-bin
+          cat test-bin
 
       - name: Create the kind cluster
-        env:
-          RUNTIME: ${{ matrix.runtime }}
-        run: |
-          {
-            echo 'kind: Cluster'
-            echo 'apiVersion: kind.x-k8s.io/v1alpha4'
-            # The thin devices containerd creates appear in the runner's /dev
-            # (udev links /dev/mapper/<name> to /dev/dm-N).
-            if [ "${RUNTIME}" = kata-fc ]; then
-              echo 'nodes:'
-              echo '- role: control-plane'
-              echo '  extraMounts:'
-              echo '  - hostPath: /dev'
-              echo '    containerPath: /dev'
-            fi
-          } > kind.yaml
-          kind create cluster --name "${CLUSTER}" --config kind.yaml --wait 120s
+        run: kind create cluster --name "${CLUSTER}" --wait 120s
 
       - name: Install Kata
         run: |
@@ -121,48 +87,21 @@ jobs:
           echo "${KATA_SHA256}  kata.tar.zst" | sha256sum -c -
           zstd -dc kata.tar.zst | docker exec -i "${NODE}" tar -x -C / ./opt/kata
           rm kata.tar.zst
-          docker exec "${NODE}" sh -c 'cat /opt/kata/VERSION; ls /opt/kata/runtime-rs/bin; find /opt/kata/share/defaults -name "configuration*.toml" | sort'
-          df -h /
-
-      - name: Upstream containerd (devmapper)
-        if: matrix.runtime == 'kata-fc'
-        run: |
-          curl -fsSLo containerd.tgz "https://github.com/containerd/containerd/releases/download/v${CONTAINERD_VERSION}/containerd-${CONTAINERD_VERSION}-linux-amd64.tar.gz"
-          echo "${CONTAINERD_SHA256}  containerd.tgz" | sha256sum -c -
-          mkdir ctrd && tar -xzf containerd.tgz -C ctrd && rm containerd.tgz
-          for b in containerd ctr; do
-            docker cp "ctrd/bin/$b" "${NODE}:/usr/local/bin/$b.new"
-            docker exec "${NODE}" mv "/usr/local/bin/$b.new" "/usr/local/bin/$b"
-          done
-          rm -rf ctrd
 
       - name: Configure the Kata runtime
         env:
           RUNTIME: ${{ matrix.runtime }}
+          CONFIG: ${{ matrix.config }}
         run: |
-          docker exec -i -e RUNTIME="${RUNTIME}" "${NODE}" bash -euxo pipefail <<'EOF'
-          d=/opt/kata/share/defaults/kata-containers
-          case "$RUNTIME" in
-            kata-qemu) want="configuration-qemu-runtime-rs.toml configuration-rs-qemu.toml configuration-qemu.toml" ;;
-            kata-fc)   want="configuration-rs-fc.toml configuration-fc-runtime-rs.toml configuration-fc.toml" ;;
-          esac
-          cfg=
-          for n in $want; do
-            if [ -f "$d/runtime-rs/$n" ]; then cfg="$d/runtime-rs/$n"; break; fi
-          done
-          [ -n "$cfg" ] || { echo "no runtime-rs configuration for $RUNTIME"; exit 1; }
+          docker exec -i -e RUNTIME="${RUNTIME}" -e CONFIG="${CONFIG}" "${NODE}" bash -euxo pipefail <<'EOF'
           # runtime-rs reads the first existing runtime-rs/configuration.toml,
           # whatever the shim is called (docs/isolation.md).
-          mkdir -p /etc/kata-containers/runtime-rs
-          cp "$cfg" /etc/kata-containers/runtime-rs/configuration.toml
           c=/etc/kata-containers/runtime-rs/configuration.toml
-          if grep -q '^dial_timeout_ms *= *45000' "$c" && ! grep -q '^reconnect_timeout_ms' "$c"; then
-            sed -i 's/^dial_timeout_ms *= *45000/dial_timeout_ms = 10\nreconnect_timeout_ms = 45000/' "$c"
-          fi
+          mkdir -p "$(dirname "$c")"
+          cp "/opt/kata/share/defaults/kata-containers/runtime-rs/$CONFIG" "$c"
           # Nested KVM boots slowly: give the guest agent time to come up,
           # and log the guest console.
           sed -i 's/^reconnect_timeout_ms *=.*/reconnect_timeout_ms = 90000/; s/^#* *enable_debug *=.*/enable_debug = true/' "$c"
-          grep -E '^(path|kernel|image|initrd|default_memory|default_vcpus|shared_fs|dial_timeout_ms|reconnect_timeout_ms|enable_debug)' "$c" || true
 
           # QEMU backs guest memory with /dev/shm (shared with virtiofsd);
           # Docker gives the node 64 MiB, and KVM_RUN then fails with EFAULT.
@@ -172,35 +111,9 @@ jobs:
           # the kind node does not run.
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends dbus dmsetup e2fsprogs >/dev/null
+          apt-get install -y -qq --no-install-recommends dbus >/dev/null
           systemctl start dbus.socket dbus.service
-          ls -l /run/dbus/system_bus_socket
 
-          snap=
-          if [ "$RUNTIME" = kata-fc ]; then
-            dmsetup mknodes
-            dmsetup ls
-            snap='snapshotter = "devmapper"'
-            cat >>/etc/containerd/config.toml <<TOML
-
-          [plugins."io.containerd.snapshotter.v1.devmapper"]
-            pool_name = "rb-pool"
-            root_path = "/var/lib/containerd/devmapper"
-            base_image_size = "8GB"
-            discard_blocks = true
-
-          [plugins."io.containerd.transfer.v1.local"]
-            [[plugins."io.containerd.transfer.v1.local".unpack_config]]
-              platform = "linux/amd64"
-              snapshotter = "overlayfs"
-            [[plugins."io.containerd.transfer.v1.local".unpack_config]]
-              platform = "linux/amd64"
-              snapshotter = "devmapper"
-          TOML
-          fi
-          # Keep layer content so images can be unpacked into a second
-          # snapshotter.
-          sed -i 's/discard_unpacked_layers = true/discard_unpacked_layers = false/' /etc/containerd/config.toml
           cat >>/etc/containerd/config.toml <<TOML
 
           [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.$RUNTIME]
@@ -208,14 +121,9 @@ jobs:
             runtime_path = "/opt/kata/runtime-rs/bin/containerd-shim-kata-v2"
             privileged_without_host_devices = true
             pod_annotations = ["io.katacontainers.*"]
-            $snap
           TOML
           systemctl restart containerd
           for i in $(seq 30); do ctr version >/dev/null 2>&1 && break; sleep 1; done
-          ctr plugins ls | grep -E 'devmapper|overlayfs' || true
-          if [ "$RUNTIME" = kata-fc ]; then
-            ctr plugins ls | grep devmapper | grep -qw ok
-          fi
           EOF
           kubectl wait --for=condition=Ready node --all --timeout=120s
           kubectl apply -f - <<EOF
@@ -231,38 +139,22 @@ jobs:
           EOF
 
       - name: Load images
-        env:
-          RUNTIME: ${{ matrix.runtime }}
-        run: |
-          kind load docker-image runebox-egress:kata rw-bin-sandbox:test --name "${CLUSTER}"
-          if [ "${RUNTIME}" = kata-fc ]; then
-            for img in runebox-egress:kata rw-bin-sandbox:test; do
-              docker save "$img" | docker exec -i "${NODE}" ctr -n k8s.io images import --snapshotter devmapper -
-            done
-            pause=$(docker exec "${NODE}" sed -n 's/.*sandbox_image = "\(.*\)"/\1/p' /etc/containerd/config.toml)
-            docker exec "${NODE}" ctr -n k8s.io images pull --snapshotter devmapper "$pause"
-          fi
+        run: kind load docker-image runebox-egress:kata rw-bin-sandbox:test --name "${CLUSTER}"
 
       - name: Smoke test (guest kernel)
         env:
           RUNTIME: ${{ matrix.runtime }}
         run: |
           kubectl run kata-smoke --image=rw-bin-sandbox:test --image-pull-policy=Never --restart=Never \
-            --overrides="{\"spec\":{\"runtimeClassName\":\"${RUNTIME}\"}}" -- sh -c 'uname -r; cat /proc/cpuinfo | grep -m1 -o hypervisor; mount | head -5'
+            --overrides="{\"spec\":{\"runtimeClassName\":\"${RUNTIME}\"}}" -- sh -c 'uname -r; grep -m1 -o hypervisor /proc/cpuinfo'
           kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/kata-smoke --timeout=180s \
             || { kubectl describe pod kata-smoke; exit 1; }
-          kubectl logs kata-smoke
-          echo "host kernel: $(uname -r)"
+          echo "guest kernel: $(kubectl logs kata-smoke | head -1), host kernel: $(uname -r)"
           kubectl delete pod kata-smoke --wait=false
 
       - name: Endpoint binaries under ${{ matrix.runtime }}
         env:
-          RUNEBOX_TEST_K8S: "1"
-          RUNEBOX_KUBE_CONTEXT: kind-rb-kata
-          RUNEBOX_EGRESS_IMAGE: runebox-egress:kata
-          RUNEBOX_EGRESS_PULL_POLICY: Never
-          RW_IT_SANDBOX_IMAGE: rw-bin-sandbox:test
-          RW_IT_RUNTIME_CLASS: ${{ matrix.runtime }}
+          RUNTIME: ${{ matrix.runtime }}
         run: |
           # Keep the Pods' logs: the test removes its Citadels on the way out.
           mkdir -p pod-logs
@@ -273,20 +165,30 @@ jobs:
             done ) &
           # The runner does not accept connections from the kind network, so
           # the test runs in a container on it and serves from there.
-          bin=$(cargo test --locked -p runebox-controlplane --test k8s_binaries --no-run --message-format=json \
-            | jq -r 'select(.profile.test == true and .target.name == "k8s_binaries") | .executable')
           kind get kubeconfig --internal --name "${CLUSTER}" > kubeconfig
+          cat > run-test.sh <<'EOF'
+          #!/bin/sh
+          set -eu
+          RW_IT_UPSTREAM_IP=$(awk '$1 ~ /^[0-9.]+$/ && $1 != "127.0.0.1" { ip = $1 } END { print ip }' /etc/hosts)
+          export RW_IT_UPSTREAM_IP
+          echo "upstream ip: $RW_IT_UPSTREAM_IP, runtime class: ${RW_IT_RUNTIME_CLASS:-default}"
+          exec /k8s_binaries --nocapture
+          EOF
+          chmod +x run-test.sh
           . /etc/os-release
           run_test() {
-            docker run --rm --network kind -v "$bin:/k8s_binaries:ro" -v "$PWD/kubeconfig:/kubeconfig:ro" \
-              -e KUBECONFIG=/kubeconfig -e RUNEBOX_TEST_K8S -e RUNEBOX_KUBE_CONTEXT -e RUNEBOX_EGRESS_IMAGE \
-              -e RUNEBOX_EGRESS_PULL_POLICY -e RW_IT_SANDBOX_IMAGE -e RW_IT_RUNTIME_CLASS="$1" \
-              "ubuntu:${VERSION_ID}" sh -c 'RW_IT_UPSTREAM_IP=$(awk "END{print \$1}" /etc/hosts) exec /k8s_binaries --nocapture'
+            docker run --rm --network kind \
+              -v "$(cat test-bin):/k8s_binaries:ro" -v "$PWD/run-test.sh:/run-test.sh:ro" \
+              -v "$PWD/kubeconfig:/kubeconfig:ro" -e KUBECONFIG=/kubeconfig \
+              -e RUNEBOX_TEST_K8S=1 -e RUNEBOX_KUBE_CONTEXT="kind-${CLUSTER}" \
+              -e RUNEBOX_EGRESS_IMAGE=runebox-egress:kata -e RUNEBOX_EGRESS_PULL_POLICY=Never \
+              -e RW_IT_SANDBOX_IMAGE=rw-bin-sandbox:test -e RW_IT_RUNTIME_CLASS="$1" \
+              "ubuntu:${VERSION_ID}" /run-test.sh
           }
           # runc first, as a baseline for the cluster and the upstream path.
           run_test ""
           rm -f pod-logs/*
-          run_test "${RW_IT_RUNTIME_CLASS}"
+          run_test "${RUNTIME}"
 
       - name: Diagnostics
         if: failure()
@@ -297,6 +199,5 @@ jobs:
             kubectl -n "$ns" describe pods || true
             kubectl -n "$ns" get events --sort-by=.lastTimestamp || true
           done
-          docker exec "${NODE}" journalctl -u containerd --no-pager -n 200 || true
-          docker exec "${NODE}" sh -c 'journalctl -t kata --no-pager | grep -i -E "vmconsole|console|qemu|firecracker" | tail -80' || true
-          docker exec "${NODE}" sh -c 'dmesg | tail -50' || true
+          docker exec "${NODE}" journalctl -u containerd --no-pager -n 100 || true
+          docker exec "${NODE}" sh -c 'journalctl -t kata --no-pager | tail -100' || true
