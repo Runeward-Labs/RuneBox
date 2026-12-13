@@ -220,8 +220,24 @@ The same test passed under gVisor (`runsc` release-20261026.0, systrap,
 kernel 7.2.9), with the same results as runc above. gVisor runs every
 container of a Pod in one sandbox, so the helper sees the agent's sockets
 and `/proc`. The egress init container falls back to `iptables-legacy`
-there, since gVisor has no nftables. Kata was not run: neither available
-host has KVM.
+there, since gVisor has no nftables.
+
+Under `kata-qemu` it passed on a GitHub-hosted runner (workflow
+`k8s-kata.yml`: kind 0.33.0, Kubernetes 1.37.0, Kata 4.4.0 runtime-rs,
+QEMU 11.1.3, nested KVM, guest kernel 6.18.62), after the same test under
+runc on that cluster, with the same results as runc above; the ledger
+recorded isolation `vm`. Kata runs the whole Pod in one guest, so the
+sidecar shares the agent's network namespace and reaches the helper's
+socket. The kind node needed dbus (runtime-rs drives systemd cgroups over
+it) and a larger `/dev/shm` (QEMU backs guest memory with it; at Docker's
+64 MiB the VM failed with `kvm run failed Bad address`).
+
+`kata-fc` was not run. It needs containerd's devmapper snapshotter, and
+kind's containerd is built without it; with the upstream containerd swapped
+in on a loop-file thin pool, the thin devices it created had no device
+nodes inside the kind node, so no image could be unpacked. Its Pod would
+fit the drive budget: pause, the strict-egress init container (which also
+installs the supervisor), the sandbox and the sidecar make four drives.
 
 ## Pod Security on Kubernetes
 

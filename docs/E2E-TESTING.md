@@ -811,7 +811,14 @@ kind delete cluster --name rb-bin
 
 Set `-e RW_IT_RUNTIME_CLASS=gvisor` (or a Kata class) to run the Citadels
 under that RuntimeClass. gVisor needs runsc's `net-raw` option (see
-[gVisor](isolation.md#gvisor-runsc)).
+[gVisor](isolation.md#gvisor-runsc)). The `k8s-kata` workflow runs it under
+runc and `kata-qemu` on a GitHub-hosted runner (run it by hand from the
+Actions tab).
+
+Where the CNI enforces NetworkPolicy, the Citadel policy keeps Pods off
+private ranges, the kind network included, and `curl` times out. The
+workflow serves the upstream from a second Docker network on a public range
+(`203.0.113.0/24`) that the kind node also joins.
 
 It checks that `curl` reaches the endpoint; that `python3`, `wget` and a
 copy of curl at another path are refused with reason code `binary`; that

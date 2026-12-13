@@ -375,9 +375,10 @@ supervisor to run, so:
   Verified on kind with runc (see
   [Endpoint binaries on Kubernetes](isolation.md#endpoint-binaries-on-kubernetes)).
   Also verified under gVisor (`runsc`, which runs the whole Pod in one
-  sandbox), with runsc's `net-raw` option on for strict egress. Under Kata
-  the whole Pod runs in one VM, so the sidecar and the helper share the
-  guest's network namespace too, but that has not been run yet.
+  sandbox), with runsc's `net-raw` option on for strict egress, and under
+  Kata with QEMU (`kata-qemu`), where the whole Pod runs in one VM and the
+  sidecar and the helper share the guest's network namespace. Kata with
+  Firecracker (`kata-fc`) has not been run; its Pod fits the drive budget.
 - **Native microVMs** (`host.type = "microvm"`): not supported. The broker
   runs on the host, outside the VM, so it cannot reach the helper inside the
   guest; `runebox validate` reports an error and the create is refused.
