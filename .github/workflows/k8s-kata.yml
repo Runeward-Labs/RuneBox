@@ -164,6 +164,10 @@ jobs:
           sed -i 's/^reconnect_timeout_ms *=.*/reconnect_timeout_ms = 90000/; s/^#* *enable_debug *=.*/enable_debug = true/' "$c"
           grep -E '^(path|kernel|image|initrd|default_memory|default_vcpus|shared_fs|dial_timeout_ms|reconnect_timeout_ms|enable_debug)' "$c" || true
 
+          # QEMU backs guest memory with /dev/shm (shared with virtiofsd);
+          # Docker gives the node 64 MiB, and KVM_RUN then fails with EFAULT.
+          mount -o remount,size=8G /dev/shm
+
           # runtime-rs manages systemd cgroups over the system bus, which
           # the kind node does not run.
           export DEBIAN_FRONTEND=noninteractive
@@ -184,6 +188,14 @@ jobs:
             root_path = "/var/lib/containerd/devmapper"
             base_image_size = "8GB"
             discard_blocks = true
+
+          [plugins."io.containerd.transfer.v1.local"]
+            [[plugins."io.containerd.transfer.v1.local".unpack_config]]
+              platform = "linux/amd64"
+              snapshotter = "overlayfs"
+            [[plugins."io.containerd.transfer.v1.local".unpack_config]]
+              platform = "linux/amd64"
+              snapshotter = "devmapper"
           TOML
           fi
           # Keep layer content so images can be unpacked into a second
