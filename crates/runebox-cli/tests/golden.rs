@@ -156,6 +156,10 @@ const CASES: &[Case] = &[
         &[&["policy", "learn", "--include-allowed", "chronicle.json"]],
     ),
     case(
+        "policy_learn_egress",
+        &[&["policy", "learn", "chronicle-egress.json"]],
+    ),
+    case(
         "policy_learn_evidence",
         &[&["policy", "learn", "evidence.json"]],
     ),

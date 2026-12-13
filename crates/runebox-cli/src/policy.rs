@@ -166,6 +166,10 @@ pub fn render_learned_policy(events: &[Event], include_allowed: bool) -> String 
         if event.tool == "approval" || event.tool == "fleet" {
             continue;
         }
+        // Egress denials get network rules of their own below.
+        if event.tool == "egress" && verdict == "deny" {
+            continue;
+        }
         seen.insert((event.tool.clone(), event.action.clone(), verdict.to_owned()));
     }
 
@@ -180,7 +184,8 @@ pub fn render_learned_policy(events: &[Event], include_allowed: bool) -> String 
             "# Skipped {skipped_redacted} redacted/empty action(s); plaintext is intentionally unavailable."
         );
     }
-    if seen.is_empty() {
+    let egress = render_egress_proposals(events);
+    if seen.is_empty() && egress.is_empty() {
         out.push_str(
             "# No eligible actions found. Use --include-allowed to include observed allows.\n",
         );
@@ -203,6 +208,207 @@ pub fn render_learned_policy(events: &[Event], include_allowed: bool) -> String 
         let _ = writeln!(out, "verdict = {}", go_quote(verdict));
         out.push_str(
             "reason  = \"learned from a verified audit trail; reviewed by POLICY_OWNER\"\n",
+        );
+    }
+    out.push_str(&egress);
+    out
+}
+
+/// How often one destination was refused, and when first.
+#[derive(Debug, Default)]
+struct Refusals {
+    count: usize,
+    first: String,
+    ports: BTreeSet<String>,
+}
+
+impl Refusals {
+    fn add(&mut self, event: &Event, port: &str) {
+        self.count += 1;
+        let at = evidence_time(event);
+        if self.first.is_empty() || at < self.first {
+            self.first = at;
+        }
+        if !port.is_empty() {
+            self.ports.insert(port.to_owned());
+        }
+    }
+
+    fn comment(&self, what: &str) -> String {
+        let mut s = format!(
+            "# {what}: denied {} time(s), first seen {}",
+            self.count, self.first
+        );
+        if !self.ports.is_empty() {
+            let ports: Vec<&str> = self.ports.iter().map(String::as_str).collect();
+            let _ = write!(s, ", port {}", ports.join(","));
+        }
+        s.push('\n');
+        s
+    }
+}
+
+/// The event time in UTC, as the record hash covers it.
+fn evidence_time(event: &Event) -> String {
+    runebox_ledger::gotime::format_utc(&event.time)
+}
+
+/// The connection-level destination (host, port) of an `egress` event, or
+/// `None` for request-level decisions and stream notices.
+fn egress_destination(event: &Event) -> Option<(String, String)> {
+    if event.tool != "egress"
+        || event.meta.contains_key("method")
+        || event.meta.contains_key("tool")
+    {
+        return None;
+    }
+    let action = event.action.trim();
+    let raw = match event.meta.get("host") {
+        Some(h) => h.trim(),
+        None => action.strip_prefix("CONNECT ").unwrap_or(action),
+    };
+    if raw.is_empty() || raw.contains(char::is_whitespace) {
+        return None;
+    }
+    let (host, port) = split_host_port(raw);
+    (valid_exact_hostname(&host) || host.parse::<IpAddr>().is_ok()).then_some((host, port))
+}
+
+/// Splits `host:port`, `[v6]:port` or a bare host; hostnames are lowercased.
+fn split_host_port(s: &str) -> (String, String) {
+    if let Ok(addr) = s.parse::<std::net::SocketAddr>() {
+        return (addr.ip().to_string(), addr.port().to_string());
+    }
+    if let Ok(ip) = s.trim_matches(['[', ']']).parse::<IpAddr>() {
+        return (ip.to_string(), String::new());
+    }
+    match s.rsplit_once(':') {
+        Some((h, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => {
+            (h.to_ascii_lowercase(), p.to_owned())
+        }
+        _ => (s.to_ascii_lowercase(), String::new()),
+    }
+}
+
+/// Distinct denied subdomains of one parent that make a wildcard worth
+/// suggesting (as a commented alternative only).
+const WILDCARD_MIN_SUBDOMAINS: usize = 3;
+
+/// Proposes `[[network.rule]]` allows for the destinations strict egress
+/// refused, and the `[[endpoint]]` `binaries` change for binary-attribution
+/// refusals. Destinations allowed anywhere in the trail get nothing. Empty
+/// when there is nothing to propose.
+fn render_egress_proposals(events: &[Event]) -> String {
+    let mut allowed: BTreeSet<String> = BTreeSet::new();
+    for event in events.iter().filter(|e| e.verdict == "allow") {
+        if event.tool == "net" {
+            allowed.insert(event.action.trim().to_ascii_lowercase());
+        } else if let Some((host, _)) = egress_destination(event) {
+            allowed.insert(host);
+        }
+    }
+
+    let mut hosts: std::collections::BTreeMap<String, Refusals> = Default::default();
+    // (endpoint, host, binary) -> (refusals, the endpoint's binaries).
+    let mut binaries: std::collections::BTreeMap<(String, String, String), (Refusals, String)> =
+        Default::default();
+    let mut skipped_allowed: BTreeSet<String> = BTreeSet::new();
+    for event in events
+        .iter()
+        .filter(|e| e.tool == "egress" && e.verdict == "deny" && !e.redacted)
+    {
+        let Some((host, port)) = egress_destination(event) else {
+            continue;
+        };
+        let meta = |k: &str| event.meta.get(k).cloned().unwrap_or_default();
+        if meta("reason_code") == "binary" {
+            let key = (meta("endpoint"), host, meta("binary"));
+            let entry = binaries.entry(key).or_default();
+            entry.0.add(event, &port);
+            entry.1 = meta("binaries");
+            continue;
+        }
+        if allowed.contains(&host) {
+            skipped_allowed.insert(host);
+            continue;
+        }
+        hosts.entry(host).or_default().add(event, &port);
+    }
+    if hosts.is_empty() && binaries.is_empty() && skipped_allowed.is_empty() {
+        return String::new();
+    }
+
+    let mut out = String::new();
+    out.push_str(
+        "\n# Egress denials. Each allow lets every process in the Citadel reach that host.\n",
+    );
+    out.push_str(
+        "# Network rules match first-wins: place these before any rule that denies the host.\n",
+    );
+    if !skipped_allowed.is_empty() {
+        let _ = writeln!(
+            out,
+            "# Skipped {} host(s) also allowed in this trail.",
+            skipped_allowed.len()
+        );
+    }
+    for (host, r) in &hosts {
+        out.push('\n');
+        out.push_str(&r.comment(host));
+        out.push_str("[[network.rule]]\n");
+        out.push_str("verdict  = \"allow\"\n");
+        match host.parse::<IpAddr>() {
+            Ok(IpAddr::V4(_)) => {
+                let _ = writeln!(out, "cidr     = {}", go_quote(&format!("{host}/32")));
+            }
+            Ok(IpAddr::V6(_)) => {
+                let _ = writeln!(out, "cidr     = {}", go_quote(&format!("{host}/128")));
+            }
+            Err(_) => {
+                let _ = writeln!(out, "hostname = {}", go_quote(host));
+            }
+        }
+    }
+
+    let mut parents: std::collections::BTreeMap<&str, usize> = Default::default();
+    for host in hosts.keys().filter(|h| h.parse::<IpAddr>().is_err()) {
+        if let Some((_, parent)) = host.split_once('.')
+            && parent.contains('.')
+        {
+            *parents.entry(parent).or_default() += 1;
+        }
+    }
+    for (parent, n) in parents
+        .into_iter()
+        .filter(|(_, n)| *n >= WILDCARD_MIN_SUBDOMAINS)
+    {
+        let _ = writeln!(
+            out,
+            "\n# Alternative: {n} subdomains of {parent} were denied. One wider rule covers them\n# and every other subdomain; use it instead of the exact rules only if that is intended:"
+        );
+        out.push_str("# [[network.rule]]\n# verdict  = \"allow\"\n");
+        let _ = writeln!(out, "# hostname = {}", go_quote(&format!("*.{parent}")));
+    }
+
+    for ((endpoint, host, binary), (r, listed)) in &binaries {
+        out.push('\n');
+        out.push_str(&r.comment(&format!("{host} (endpoint {}, binary)", go_quote(endpoint))));
+        if binary.is_empty() {
+            out.push_str("# The connecting binary could not be identified; no change proposed.\n");
+            continue;
+        }
+        let mut list: Vec<&str> = listed.split(',').filter(|b| !b.is_empty()).collect();
+        for b in binary.split(',') {
+            if !b.is_empty() && !list.contains(&b) {
+                list.push(b);
+            }
+        }
+        let quoted: Vec<String> = list.iter().map(|b| go_quote(b)).collect();
+        let _ = writeln!(
+            out,
+            "# To let {binary} use it, set this in [[endpoint]] {}:\n# binaries = [{}]",
+            go_quote(endpoint),
+            quoted.join(", ")
         );
     }
     out
@@ -532,6 +738,115 @@ credential = "gh"
             !got.contains("[[policy]]"),
             "unexpected allow suggestion:\n{got}"
         );
+    }
+
+    fn egress(host: &str, verdict: &str, secs: i64, meta: &[(&str, &str)]) -> Event {
+        let mut e = event("egress", host, verdict, false);
+        e.time = chrono::DateTime::from_timestamp(1_790_000_000 + secs, 0)
+            .unwrap()
+            .fixed_offset();
+        e.meta.insert("host".into(), host.into());
+        for (k, v) in meta {
+            e.meta.insert((*k).into(), (*v).into());
+        }
+        e
+    }
+
+    #[test]
+    fn egress_denials_become_exact_allow_rules_that_validate() {
+        let events = [
+            egress("api.example.com", "deny", 5, &[]),
+            egress("API.example.com", "deny", 1, &[]),
+            egress("a.cdn.example.net", "deny", 2, &[]),
+            egress("b.cdn.example.net", "deny", 3, &[]),
+            egress("c.cdn.example.net", "deny", 4, &[]),
+            egress("203.0.113.7:8443", "deny", 6, &[]),
+            egress("pypi.org", "allow", 0, &[]),
+            egress("pypi.org", "deny", 7, &[]),
+            egress("GET api.example.com/v1", "deny", 8, &[("method", "GET")]),
+            event("egress", "decisions-dropped", "deny", false),
+            event("shell", "rm -rf /", "deny", false),
+        ];
+        let got = render_learned_policy(&events, false);
+        for want in [
+            "# api.example.com: denied 2 time(s), first seen 2026-09-21T14:13:21Z\n[[network.rule]]\nverdict  = \"allow\"\nhostname = \"api.example.com\"\n",
+            "# 203.0.113.7: denied 1 time(s), first seen 2026-09-21T14:13:26Z, port 8443\n[[network.rule]]\nverdict  = \"allow\"\ncidr     = \"203.0.113.7/32\"\n",
+            "hostname = \"c.cdn.example.net\"",
+            "# Skipped 1 host(s) also allowed in this trail.",
+            "# hostname = \"*.cdn.example.net\"",
+            r#"match   = "rm -rf /""#,
+        ] {
+            assert!(got.contains(want), "missing {want:?} in:\n{got}");
+        }
+        assert!(!got.contains("pypi.org"), "{got}");
+        assert!(!got.contains("decisions-dropped"), "{got}");
+        assert!(!got.contains(r#"tool    = "egress""#), "{got}");
+
+        let c = charter(&format!(
+            "[host]\ntype = \"container\"\n\n[network]\ndefault = \"deny\"\n{got}"
+        ));
+        let rules: Vec<(&str, &str, &str)> = c
+            .network
+            .rules
+            .iter()
+            .map(|r| (r.verdict.as_str(), r.hostname.as_str(), r.cidr.as_str()))
+            .collect();
+        assert_eq!(
+            rules,
+            [
+                ("allow", "", "203.0.113.7/32"),
+                ("allow", "a.cdn.example.net", ""),
+                ("allow", "api.example.com", ""),
+                ("allow", "b.cdn.example.net", ""),
+                ("allow", "c.cdn.example.net", ""),
+            ]
+        );
+    }
+
+    #[test]
+    fn binary_refusals_propose_the_endpoint_binaries() {
+        let refused = [
+            ("endpoint", "gh"),
+            ("reason_code", "binary"),
+            ("binaries", "/usr/bin/curl"),
+            ("binary", "/usr/bin/wget"),
+        ];
+        let got = render_learned_policy(
+            &[
+                egress("api.github.com", "allow", 0, &[("endpoint", "gh")]),
+                egress("api.github.com", "deny", 1, &refused),
+                egress(
+                    "api.github.com",
+                    "deny",
+                    2,
+                    &[("endpoint", "gh"), ("reason_code", "binary")],
+                ),
+            ],
+            false,
+        );
+        assert!(
+            got.contains("# To let /usr/bin/wget use it, set this in [[endpoint]] \"gh\":\n# binaries = [\"/usr/bin/curl\", \"/usr/bin/wget\"]\n"),
+            "{got}"
+        );
+        assert!(got.contains("could not be identified"), "{got}");
+        assert!(!got.contains("[[network.rule]]"), "{got}");
+    }
+
+    #[test]
+    fn hosts_split_from_ports() {
+        assert_eq!(
+            split_host_port("Api.X.io:443"),
+            ("api.x.io".into(), "443".into())
+        );
+        assert_eq!(
+            split_host_port("[2001:db8::1]:443"),
+            ("2001:db8::1".into(), "443".into())
+        );
+        assert_eq!(
+            split_host_port("2001:db8::1"),
+            ("2001:db8::1".into(), String::new())
+        );
+        assert_eq!(split_host_port("x.io"), ("x.io".into(), String::new()));
     }
 
     #[test]
