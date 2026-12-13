@@ -75,6 +75,10 @@ jobs:
           sudo dmsetup create rb-pool \
             --table "0 $sectors thin-pool $meta $data 128 32768 1 skip_block_zeroing"
           sudo dmsetup status rb-pool
+          # The runner's udev would turn the thin devices containerd creates
+          # into /dev/mapper links to /dev/dm-N, which the kind node lacks;
+          # without it, libdevmapper in the node makes real device nodes.
+          sudo systemctl stop systemd-udevd-control.socket systemd-udevd-kernel.socket systemd-udevd.service
 
       - name: Install kind
         run: |
@@ -270,12 +274,23 @@ jobs:
             -f '{{range .IPAM.Config}}{{if .Gateway}}{{println .Gateway}}{{end}}{{end}}' | grep -m1 -v ':')
           export RW_IT_UPSTREAM_IP
           echo "upstream ip: ${RW_IT_UPSTREAM_IP}"
+          # Keep the Pods' logs: the test removes its Citadels on the way out.
+          mkdir -p pod-logs
+          ( while sleep 3; do
+              for p in $(kubectl -n runebox get pods -o name 2>/dev/null); do
+                kubectl -n runebox logs "$p" --all-containers --prefix > "pod-logs/${p#pod/}.log" 2>&1 || true
+              done
+            done ) &
+          # runc first, as a baseline for the cluster and the upstream path.
+          RW_IT_RUNTIME_CLASS= cargo test --locked -p runebox-controlplane --test k8s_binaries -- --nocapture
+          rm -f pod-logs/*
           cargo test --locked -p runebox-controlplane --test k8s_binaries -- --nocapture
 
       - name: Diagnostics
         if: failure()
         run: |
           kubectl get pods -A -o wide || true
+          tail -n 60 pod-logs/*.log 2>/dev/null || true
           for ns in $(kubectl get ns -o name | grep -i runebox | cut -d/ -f2); do
             kubectl -n "$ns" describe pods || true
             kubectl -n "$ns" get events --sort-by=.lastTimestamp || true
