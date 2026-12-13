@@ -45,14 +45,15 @@ FROM codercom/code-server:4.146.0-noble@sha256:c33dfc14b6cafb34161357110dc3b6742
 ARG CODE_SERVER_PATCHES
 USER root
 COPY --from=code-server-security-patches /tmp/security-patches /tmp/security-patches
-# Ubuntu security updates for the base image (OpenSSL, Brotli and APT), then the
+# Ubuntu security updates for the base image (OpenSSL, Brotli, APT and glibc), then the
 # patched JavaScript packages, each checked for the exact version that replaced it.
 # Dependencies a fix adds are copied in without replacing existing modules.
 RUN [ -n "${CODE_SERVER_PATCHES}" ] \
     && apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade --no-install-recommends openssl libssl3t64 libbrotli1 apt libapt-pkg6.0t64 \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade --no-install-recommends openssl libssl3t64 libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin locales \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libbrotli1)" ge 1.1.0-2ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.39-0ubuntu8.13 \
     && rm -rf /var/lib/apt/lists/* \
     && for patch in ${CODE_SERVER_PATCHES}; do \
          pkg="${patch%%:*}"; dir="/usr/lib/code-server/${patch#*:}"; \
