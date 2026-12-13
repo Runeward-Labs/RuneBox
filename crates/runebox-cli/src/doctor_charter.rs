@@ -11,6 +11,7 @@ use runebox_policy::BuildError;
 use tokio::process::Command;
 
 use crate::doctor::{Action, Diagnosis, FAIL, OK, WARN, ids};
+use crate::doctor_repin::{CharterFile, plan_file, resolved_digest};
 
 const BUNDLE_TIMEOUT: Duration = Duration::from_secs(20);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -187,8 +188,14 @@ async fn check_mcp(d: &mut Diagnosis, p: &Charter) {
 
 /// Adds `image.pull` for the Docker and Podman backends: the image is in
 /// the engine's store, by its pinned digest when the reference has one.
-/// Kubernetes nodes pull for themselves, so it has no check.
-pub async fn image_check(d: &mut Diagnosis, runtime: &str, image: &str) {
+/// Kubernetes nodes pull for themselves, so it has no check. `file` is the
+/// Charter the image came from, which `fix` may re-pin.
+pub async fn image_check(
+    d: &mut Diagnosis,
+    runtime: &str,
+    image: &str,
+    file: Option<&CharterFile>,
+) {
     if !matches!(runtime, "docker" | "podman") || image.is_empty() {
         return;
     }
@@ -219,12 +226,19 @@ pub async fn image_check(d: &mut Diagnosis, runtime: &str, image: &str) {
             return;
         }
     };
-    image_verdict(d, runtime, image, present.as_deref());
+    image_verdict(d, runtime, image, present.as_deref(), file);
 }
 
 /// `image.pull` from the engine's `RepoDigests` for `image`, or `None` when
-/// the engine does not have it.
-pub fn image_verdict(d: &mut Diagnosis, runtime: &str, image: &str, repo_digests: Option<&str>) {
+/// the engine does not have it. A present tag-only image warns, with a
+/// re-pin of `file` as the repair when that edit is safe.
+pub fn image_verdict(
+    d: &mut Diagnosis,
+    runtime: &str,
+    image: &str,
+    repo_digests: Option<&str>,
+    file: Option<&CharterFile>,
+) {
     let pull = Action::PullImage {
         runtime: runtime.to_owned(),
         image: image.to_owned(),
@@ -238,29 +252,68 @@ pub fn image_verdict(d: &mut Diagnosis, runtime: &str, image: &str, repo_digests
         d.push(ids::IMAGE_PULL, WARN, message, vec![pull]);
         return;
     };
-    let digests: Vec<String> = serde_json::from_str(raw).unwrap_or_default();
-    match pinned {
+    if let Some(digest) = pinned {
         // The engine resolved the pinned reference, so the digest matched.
-        Some(digest) => d.push(
+        d.push(
             ids::IMAGE_PULL,
             OK,
             format!("pinned digest {digest} present"),
             vec![],
+        );
+        return;
+    }
+    let digests: Vec<String> = serde_json::from_str(raw).unwrap_or_default();
+    let Some(digest) = resolved_digest(image, &digests) else {
+        // A local build has no registry digest to pin to.
+        d.push(
+            ids::IMAGE_PULL,
+            OK,
+            format!("{image} present (no registry digest)"),
+            vec![],
+        );
+        return;
+    };
+    let to = format!("{image}@{digest}");
+    let unpinned = format!("{image} is not pinned; the engine has {digest}");
+    let Some(file) = file else {
+        d.push(
+            ids::IMAGE_PULL,
+            WARN,
+            format!("{unpinned}; set image = {to} in the Charter"),
+            vec![],
+        );
+        return;
+    };
+    let shown = file.path.display();
+    if file.signed {
+        d.push(
+            ids::IMAGE_PULL,
+            WARN,
+            format!(
+                "{unpinned}; {shown} is signed, so set image = {to} by hand and sign it again with `runebox charter sign`"
+            ),
+            vec![],
+        );
+        return;
+    }
+    match plan_file(&file.path, image, &to) {
+        Ok(edit) => d.push(
+            ids::IMAGE_PULL,
+            WARN,
+            unpinned,
+            vec![Action::RepinImage {
+                path: file.path.clone(),
+                line: edit.line,
+                from: image.to_owned(),
+                to,
+            }],
         ),
-        None => {
-            let digest = digests
-                .first()
-                .and_then(|r| r.split_once('@'))
-                .map_or("no registry digest", |(_, digest)| digest);
-            d.push(
-                ids::IMAGE_PULL,
-                OK,
-                format!(
-                    "{image} present ({digest}); pin it with @sha256:... to make runs repeatable"
-                ),
-                vec![],
-            );
-        }
+        Err(e) => d.push(
+            ids::IMAGE_PULL,
+            WARN,
+            format!("{unpinned}; set image = {to} in {shown} by hand ({e})"),
+            vec![],
+        ),
     }
 }
 
@@ -386,7 +439,7 @@ mod tests {
     fn image_presence_and_digest() {
         let pinned = "ghcr.io/a/b:1@sha256:abc";
         let mut d = Diagnosis::new();
-        image_verdict(&mut d, "docker", pinned, None);
+        image_verdict(&mut d, "docker", pinned, None, None);
         let c = d.check(ids::IMAGE_PULL).unwrap();
         assert_eq!(c.status, WARN);
         assert!(c.message.contains("sha256:abc"), "{}", c.message);
@@ -404,19 +457,135 @@ mod tests {
             "docker",
             pinned,
             Some(r#"["ghcr.io/a/b@sha256:abc"]"#),
+            None,
         );
         assert_eq!(d.check(ids::IMAGE_PULL).unwrap().status, OK);
         assert!(d.repairs.is_empty());
 
         let mut d = Diagnosis::new();
-        image_verdict(
-            &mut d,
-            "podman",
-            "ghcr.io/a/b:1",
-            Some(r#"["ghcr.io/a/b@sha256:def"]"#),
-        );
+        image_verdict(&mut d, "podman", "localhost/dev:1", Some("[]"), None);
+        assert_eq!(d.check(ids::IMAGE_PULL).unwrap().status, OK);
+    }
+
+    fn charter_file(dir: &std::path::Path, body: &str, sig: bool) -> CharterFile {
+        let path = dir.join("c.toml");
+        std::fs::write(&path, body).unwrap();
+        if sig {
+            std::fs::write(dir.join("c.toml.sig"), "sig").unwrap();
+        }
+        CharterFile { path, signed: sig }
+    }
+
+    const TAGGED: &str = "ghcr.io/a/b:1";
+    const DIGESTS: &str = r#"["ghcr.io/a/b@sha256:def"]"#;
+
+    #[test]
+    fn tagged_image_is_repinned_after_fix() {
+        let tmp = tempfile::tempdir().unwrap();
+        let body = format!("# mine\n[host]\nimage = \"{TAGGED}\" # tag\n");
+        let file = charter_file(tmp.path(), &body, false);
+
+        let mut d = Diagnosis::new();
+        image_verdict(&mut d, "podman", TAGGED, Some(DIGESTS), Some(&file));
         let c = d.check(ids::IMAGE_PULL).unwrap();
-        assert_eq!(c.status, OK);
+        assert_eq!(c.status, WARN);
         assert!(c.message.contains("sha256:def"), "{}", c.message);
+        let repin = &d.repairs[0].action;
+        assert!(repin.needs_named_check(), "{repin:?}");
+        assert_eq!(
+            repin,
+            &Action::RepinImage {
+                path: file.path.clone(),
+                line: 3,
+                from: TAGGED.into(),
+                to: format!("{TAGGED}@sha256:def"),
+            }
+        );
+
+        let Action::RepinImage { path, from, to, .. } = repin else {
+            unreachable!()
+        };
+        crate::doctor_repin::apply_repin(path, from, to).unwrap();
+        let text = std::fs::read_to_string(&file.path).unwrap();
+        assert_eq!(text, body.replace(TAGGED, to));
+
+        // Doctor again on the re-pinned Charter.
+        let p = runebox_charter::parse_bytes(text.as_bytes(), true).unwrap();
+        let mut d = Diagnosis::new();
+        image_verdict(&mut d, "podman", &p.host.image, Some(DIGESTS), Some(&file));
+        assert_eq!(d.check(ids::IMAGE_PULL).unwrap().status, OK);
+        assert!(d.repairs.is_empty());
+    }
+
+    #[test]
+    fn signed_charter_gets_a_manual_step() {
+        let tmp = tempfile::tempdir().unwrap();
+        let body = format!("[host]\nimage = \"{TAGGED}\"\n");
+        let file = charter_file(tmp.path(), &body, true);
+        let mut d = Diagnosis::new();
+        image_verdict(&mut d, "docker", TAGGED, Some(DIGESTS), Some(&file));
+        let c = d.check(ids::IMAGE_PULL).unwrap();
+        assert_eq!(c.status, WARN);
+        assert!(c.message.contains("runebox charter sign"), "{}", c.message);
+        assert!(c.fix.is_none());
+        assert!(d.repairs.is_empty());
+    }
+
+    #[test]
+    fn uneditable_charter_gets_a_manual_step() {
+        let tmp = tempfile::tempdir().unwrap();
+        // The image comes from the default, not from a line in the file.
+        let file = charter_file(tmp.path(), "[host]\n", false);
+        let mut d = Diagnosis::new();
+        image_verdict(&mut d, "docker", TAGGED, Some(DIGESTS), Some(&file));
+        let c = d.check(ids::IMAGE_PULL).unwrap();
+        assert_eq!(c.status, WARN);
+        assert!(c.message.contains("by hand"), "{}", c.message);
+        assert!(d.repairs.is_empty());
+    }
+
+    /// doctor, fix, doctor against a real engine: pull a small tagged
+    /// image, re-pin the Charter, expect `ok`. Needs Docker and the
+    /// network, so it is ignored by default and skips without Docker; run
+    /// it with `cargo test -p runebox-cli -- --ignored image_pull_round_trip`.
+    #[tokio::test]
+    #[ignore = "needs Docker and network access"]
+    async fn image_pull_round_trip_with_docker() {
+        let up = Command::new("docker").arg("info").output().await;
+        if !up.is_ok_and(|o| o.status.success()) {
+            eprintln!("docker not available; skipping");
+            return;
+        }
+        let image = "busybox:1.36";
+        let tmp = tempfile::tempdir().unwrap();
+        let body = format!("# keep\n[host]\ntype = \"container\"\nimage = \"{image}\"\n");
+        let file = charter_file(tmp.path(), &body, false);
+        let mut current = image.to_owned();
+        for _ in 0..3 {
+            let mut d = Diagnosis::new();
+            image_check(&mut d, "docker", &current, Some(&file)).await;
+            if d.check(ids::IMAGE_PULL).unwrap().status == OK {
+                break;
+            }
+            assert!(!d.repairs.is_empty(), "{d:?}");
+            for r in &d.repairs {
+                match &r.action {
+                    Action::PullImage { runtime, image } => {
+                        pull_image(runtime, image).await.unwrap()
+                    }
+                    Action::RepinImage { path, from, to, .. } => {
+                        crate::doctor_repin::apply_repin(path, from, to).unwrap();
+                        current.clone_from(to);
+                    }
+                    other => panic!("unexpected repair {other:?}"),
+                }
+            }
+        }
+        let mut d = Diagnosis::new();
+        image_check(&mut d, "docker", &current, Some(&file)).await;
+        assert_eq!(d.check(ids::IMAGE_PULL).unwrap().status, OK, "{d:?}");
+        assert!(current.starts_with("busybox:1.36@sha256:"), "{current}");
+        let text = std::fs::read_to_string(&file.path).unwrap();
+        assert_eq!(text, body.replace(image, &current));
     }
 }
