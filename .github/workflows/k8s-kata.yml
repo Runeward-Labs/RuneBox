@@ -75,10 +75,6 @@ jobs:
           sudo dmsetup create rb-pool \
             --table "0 $sectors thin-pool $meta $data 128 32768 1 skip_block_zeroing"
           sudo dmsetup status rb-pool
-          # The runner's udev would turn the thin devices containerd creates
-          # into /dev/mapper links to /dev/dm-N, which the kind node lacks;
-          # without it, libdevmapper in the node makes real device nodes.
-          sudo systemctl stop systemd-udevd-control.socket systemd-udevd-kernel.socket systemd-udevd.service
 
       - name: Install kind
         run: |
@@ -107,14 +103,14 @@ jobs:
           {
             echo 'kind: Cluster'
             echo 'apiVersion: kind.x-k8s.io/v1alpha4'
-            # The thin pool and the thin devices containerd creates in it
-            # appear under the runner's /dev/mapper.
+            # The thin devices containerd creates appear in the runner's /dev
+            # (udev links /dev/mapper/<name> to /dev/dm-N).
             if [ "${RUNTIME}" = kata-fc ]; then
               echo 'nodes:'
               echo '- role: control-plane'
               echo '  extraMounts:'
-              echo '  - hostPath: /dev/mapper'
-              echo '    containerPath: /dev/mapper'
+              echo '  - hostPath: /dev'
+              echo '    containerPath: /dev'
             fi
           } > kind.yaml
           kind create cluster --name "${CLUSTER}" --config kind.yaml --wait 120s
@@ -268,12 +264,6 @@ jobs:
           RW_IT_SANDBOX_IMAGE: rw-bin-sandbox:test
           RW_IT_RUNTIME_CLASS: ${{ matrix.runtime }}
         run: |
-          # The Pods reach the test's upstream through the kind network's
-          # gateway (this runner).
-          RW_IT_UPSTREAM_IP=$(docker network inspect kind \
-            -f '{{range .IPAM.Config}}{{if .Gateway}}{{println .Gateway}}{{end}}{{end}}' | grep -m1 -v ':')
-          export RW_IT_UPSTREAM_IP
-          echo "upstream ip: ${RW_IT_UPSTREAM_IP}"
           # Keep the Pods' logs: the test removes its Citadels on the way out.
           mkdir -p pod-logs
           ( while sleep 3; do
@@ -281,10 +271,22 @@ jobs:
                 kubectl -n runebox logs "$p" --all-containers --prefix > "pod-logs/${p#pod/}.log" 2>&1 || true
               done
             done ) &
+          # The runner does not accept connections from the kind network, so
+          # the test runs in a container on it and serves from there.
+          bin=$(cargo test --locked -p runebox-controlplane --test k8s_binaries --no-run --message-format=json \
+            | jq -r 'select(.profile.test == true and .target.name == "k8s_binaries") | .executable')
+          kind get kubeconfig --internal --name "${CLUSTER}" > kubeconfig
+          . /etc/os-release
+          run_test() {
+            docker run --rm --network kind -v "$bin:/k8s_binaries:ro" -v "$PWD/kubeconfig:/kubeconfig:ro" \
+              -e KUBECONFIG=/kubeconfig -e RUNEBOX_TEST_K8S -e RUNEBOX_KUBE_CONTEXT -e RUNEBOX_EGRESS_IMAGE \
+              -e RUNEBOX_EGRESS_PULL_POLICY -e RW_IT_SANDBOX_IMAGE -e RW_IT_RUNTIME_CLASS="$1" \
+              "ubuntu:${VERSION_ID}" sh -c 'RW_IT_UPSTREAM_IP=$(awk "END{print \$1}" /etc/hosts) exec /k8s_binaries --nocapture'
+          }
           # runc first, as a baseline for the cluster and the upstream path.
-          RW_IT_RUNTIME_CLASS= cargo test --locked -p runebox-controlplane --test k8s_binaries -- --nocapture
+          run_test ""
           rm -f pod-logs/*
-          cargo test --locked -p runebox-controlplane --test k8s_binaries -- --nocapture
+          run_test "${RW_IT_RUNTIME_CLASS}"
 
       - name: Diagnostics
         if: failure()
