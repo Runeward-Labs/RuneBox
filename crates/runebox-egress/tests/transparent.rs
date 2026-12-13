@@ -103,10 +103,7 @@ async fn sni_is_used_as_hostname() {
     let t = tp(policy("deny", vec![]), "sb-tp-sni");
     let mut client = redirected_client(t, dst).await;
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let cfg = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("versions")
+    let cfg = rustls::ClientConfig::builder()
         .with_root_certificates(rustls::RootCertStore::empty())
         .with_no_client_auth();
     let name = rustls::pki_types::ServerName::try_from("Api.Example.com").expect("name");

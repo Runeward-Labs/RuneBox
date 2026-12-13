@@ -222,10 +222,7 @@ async fn start_upstream() -> (SocketAddr, String, Arc<Mutex<Vec<Seen>>>) {
     let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
         cert.signing_key.serialize_der(),
     ));
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let server = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("versions")
+    let server = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(vec![der], key)
         .expect("server config");
