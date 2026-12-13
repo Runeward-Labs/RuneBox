@@ -66,10 +66,7 @@ fn test_ca() -> TestCa {
     let cert = rcgen::generate_simple_self_signed(names).expect("cert");
     let der = CertificateDer::from(cert.cert.der().to_vec());
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()));
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let server = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("versions")
+    let server = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(vec![der.clone()], key)
         .expect("server config");

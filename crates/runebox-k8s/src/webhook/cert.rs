@@ -194,13 +194,9 @@ mod tests {
         for ca in CertificateDer::pem_slice_iter(&b.ca_pem) {
             roots.add(ca.expect("ca")).expect("add root");
         }
-        let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
-        let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
-            std::sync::Arc::new(roots),
-            provider,
-        )
-        .build()
-        .expect("verifier");
+        let verifier = rustls::client::WebPkiServerVerifier::builder(std::sync::Arc::new(roots))
+            .build()
+            .expect("verifier");
         let leaf = CertificateDer::from_pem_slice(&b.cert_pem).expect("leaf");
         use rustls::client::danger::ServerCertVerifier as _;
         verifier

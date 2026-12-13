@@ -151,10 +151,7 @@ mod tests {
 
     /// Returns the ClientHello bytes rustls emits for `server_name`.
     fn capture_client_hello(server_name: &str) -> Vec<u8> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let config = rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .expect("versions")
+        let config = rustls::ClientConfig::builder()
             .with_root_certificates(rustls::RootCertStore::empty())
             .with_no_client_auth();
         let name =
