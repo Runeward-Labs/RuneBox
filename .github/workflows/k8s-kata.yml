@@ -97,7 +97,23 @@ jobs:
         run: cargo test --locked -p runebox-controlplane --test k8s_binaries --no-run
 
       - name: Create the kind cluster
-        run: kind create cluster --name "${CLUSTER}" --wait 120s
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          {
+            echo 'kind: Cluster'
+            echo 'apiVersion: kind.x-k8s.io/v1alpha4'
+            # The thin pool and the thin devices containerd creates in it
+            # appear under the runner's /dev/mapper.
+            if [ "${RUNTIME}" = kata-fc ]; then
+              echo 'nodes:'
+              echo '- role: control-plane'
+              echo '  extraMounts:'
+              echo '  - hostPath: /dev/mapper'
+              echo '    containerPath: /dev/mapper'
+            fi
+          } > kind.yaml
+          kind create cluster --name "${CLUSTER}" --config kind.yaml --wait 120s
 
       - name: Install Kata
         run: |
@@ -143,7 +159,10 @@ jobs:
           if grep -q '^dial_timeout_ms *= *45000' "$c" && ! grep -q '^reconnect_timeout_ms' "$c"; then
             sed -i 's/^dial_timeout_ms *= *45000/dial_timeout_ms = 10\nreconnect_timeout_ms = 45000/' "$c"
           fi
-          grep -E '^(path|kernel|image|initrd|default_memory|default_vcpus|shared_fs|dial_timeout_ms|reconnect_timeout_ms)' "$c" || true
+          # Nested KVM boots slowly: give the guest agent time to come up,
+          # and log the guest console.
+          sed -i 's/^reconnect_timeout_ms *=.*/reconnect_timeout_ms = 90000/; s/^#* *enable_debug *=.*/enable_debug = true/' "$c"
+          grep -E '^(path|kernel|image|initrd|default_memory|default_vcpus|shared_fs|dial_timeout_ms|reconnect_timeout_ms|enable_debug)' "$c" || true
 
           # runtime-rs manages systemd cgroups over the system bus, which
           # the kind node does not run.
@@ -155,6 +174,8 @@ jobs:
 
           snap=
           if [ "$RUNTIME" = kata-fc ]; then
+            dmsetup mknodes
+            dmsetup ls
             snap='snapshotter = "devmapper"'
             cat >>/etc/containerd/config.toml <<TOML
 
@@ -248,4 +269,5 @@ jobs:
             kubectl -n "$ns" get events --sort-by=.lastTimestamp || true
           done
           docker exec "${NODE}" journalctl -u containerd --no-pager -n 200 || true
+          docker exec "${NODE}" sh -c 'journalctl -t kata --no-pager | grep -i -E "vmconsole|console|qemu|firecracker" | tail -80' || true
           docker exec "${NODE}" sh -c 'dmesg | tail -50' || true
