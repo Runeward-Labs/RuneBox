@@ -163,27 +163,28 @@ jobs:
                 kubectl -n runebox logs "$p" --all-containers --prefix > "pod-logs/${p#pod/}.log" 2>&1 || true
               done
             done ) &
-          # The runner does not accept connections from the kind network, so
-          # the test runs in a container on it and serves from there.
+          # The Citadel NetworkPolicy keeps Pods off private ranges (the kind
+          # network included), so the test serves the upstream on a second
+          # Docker network with a documentation range (TEST-NET-3) that the
+          # node is also on.
+          docker network create --subnet 203.0.113.0/24 rb-upstream
+          docker network connect --ip 203.0.113.2 rb-upstream "${NODE}"
           kind get kubeconfig --internal --name "${CLUSTER}" > kubeconfig
-          cat > run-test.sh <<'EOF'
-          #!/bin/sh
-          set -eu
-          RW_IT_UPSTREAM_IP=$(awk '$1 ~ /^[0-9.]+$/ && $1 != "127.0.0.1" { ip = $1 } END { print ip }' /etc/hosts)
-          export RW_IT_UPSTREAM_IP
-          echo "upstream ip: $RW_IT_UPSTREAM_IP, runtime class: ${RW_IT_RUNTIME_CLASS:-default}"
-          exec /k8s_binaries --nocapture
-          EOF
-          chmod +x run-test.sh
           . /etc/os-release
           run_test() {
-            docker run --rm --network kind \
-              -v "$(cat test-bin):/k8s_binaries:ro" -v "$PWD/run-test.sh:/run-test.sh:ro" \
+            docker create --name rb-test --network kind \
+              -v "$(cat test-bin):/k8s_binaries:ro" \
               -v "$PWD/kubeconfig:/kubeconfig:ro" -e KUBECONFIG=/kubeconfig \
               -e RUNEBOX_TEST_K8S=1 -e RUNEBOX_KUBE_CONTEXT="kind-${CLUSTER}" \
               -e RUNEBOX_EGRESS_IMAGE=runebox-egress:kata -e RUNEBOX_EGRESS_PULL_POLICY=Never \
               -e RW_IT_SANDBOX_IMAGE=rw-bin-sandbox:test -e RW_IT_RUNTIME_CLASS="$1" \
-              "ubuntu:${VERSION_ID}" /run-test.sh
+              -e RW_IT_UPSTREAM_IP=203.0.113.10 \
+              "ubuntu:${VERSION_ID}" /k8s_binaries --nocapture
+            docker network connect --ip 203.0.113.10 rb-upstream rb-test
+            echo "runtime class: ${1:-default}"
+            rc=0; docker start -a rb-test || rc=$?
+            docker rm -f rb-test >/dev/null
+            return "$rc"
           }
           # runc first, as a baseline for the cluster and the upstream path.
           run_test ""
