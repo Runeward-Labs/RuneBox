@@ -25,6 +25,10 @@ env:
   KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
   KATA_VERSION: 4.4.0
   KATA_SHA256: ccbc0cbc591089d0c57012b78da64b23ef43e0bac0f869dc7bfebe8588c33986
+  # kind's containerd is built without devmapper; kata-fc swaps in the
+  # upstream build of the same version.
+  CONTAINERD_VERSION: 2.3.4
+  CONTAINERD_SHA256: 9d68969855fbf676cdb8ed758e420fb048d61f984f61de3e53eddfebe484d168
   CLUSTER: rb-kata
   NODE: rb-kata-control-plane
 
@@ -104,6 +108,18 @@ jobs:
           docker exec "${NODE}" sh -c 'cat /opt/kata/VERSION; ls /opt/kata/runtime-rs/bin; find /opt/kata/share/defaults -name "configuration*.toml" | sort'
           df -h /
 
+      - name: Upstream containerd (devmapper)
+        if: matrix.runtime == 'kata-fc'
+        run: |
+          curl -fsSLo containerd.tgz "https://github.com/containerd/containerd/releases/download/v${CONTAINERD_VERSION}/containerd-${CONTAINERD_VERSION}-linux-amd64.tar.gz"
+          echo "${CONTAINERD_SHA256}  containerd.tgz" | sha256sum -c -
+          mkdir ctrd && tar -xzf containerd.tgz -C ctrd && rm containerd.tgz
+          for b in containerd ctr; do
+            docker cp "ctrd/bin/$b" "${NODE}:/usr/local/bin/$b.new"
+            docker exec "${NODE}" mv "/usr/local/bin/$b.new" "/usr/local/bin/$b"
+          done
+          rm -rf ctrd
+
       - name: Configure the Kata runtime
         env:
           RUNTIME: ${{ matrix.runtime }}
@@ -129,10 +145,16 @@ jobs:
           fi
           grep -E '^(path|kernel|image|initrd|default_memory|default_vcpus|shared_fs|dial_timeout_ms|reconnect_timeout_ms)' "$c" || true
 
+          # runtime-rs manages systemd cgroups over the system bus, which
+          # the kind node does not run.
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends dbus dmsetup e2fsprogs >/dev/null
+          systemctl start dbus.socket dbus.service
+          ls -l /run/dbus/system_bus_socket
+
           snap=
           if [ "$RUNTIME" = kata-fc ]; then
-            apt-get update -qq
-            apt-get install -y -qq --no-install-recommends dmsetup e2fsprogs >/dev/null
             snap='snapshotter = "devmapper"'
             cat >>/etc/containerd/config.toml <<TOML
 
@@ -158,6 +180,9 @@ jobs:
           systemctl restart containerd
           for i in $(seq 30); do ctr version >/dev/null 2>&1 && break; sleep 1; done
           ctr plugins ls | grep -E 'devmapper|overlayfs' || true
+          if [ "$RUNTIME" = kata-fc ]; then
+            ctr plugins ls | grep devmapper | grep -qw ok
+          fi
           EOF
           kubectl wait --for=condition=Ready node --all --timeout=120s
           kubectl apply -f - <<EOF
