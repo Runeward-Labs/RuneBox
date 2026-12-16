@@ -7,7 +7,7 @@
 #   0002 formats a new ext4 disk with a world-writable, sticky root, so any
 #        sandbox user can write to it without an extra init container;
 #   0003 deletes a disk only after the node has unmounted it.
-FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 ARG KATA_VERSION=4.3.0
 ADD --checksum=sha256:cdfba58d2c01fe5956d1c6c717add579a3bce079839503fddf92339ba5693082 \
     https://github.com/kata-containers/kata-containers/archive/refs/tags/${KATA_VERSION}.tar.gz /kata.tar.gz

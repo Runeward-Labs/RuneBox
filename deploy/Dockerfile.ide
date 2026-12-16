@@ -27,7 +27,7 @@ body-parser@2.4.0:node_modules \
 cross-spawn@7.1.2:node_modules \
 follow-redirects@1.16.2:node_modules"
 
-FROM codercom/code-server:4.146.0-noble@sha256:c33dfc14b6cafb34161357110dc3b674244f701170a4dd1d22a82d2d0893c8aa AS code-server-security-patches
+FROM codercom/code-server:4.150.0-noble@sha256:064bed91becf276647abee24a2943a900df2792cde39277d389ee71f9e8118d1 AS code-server-security-patches
 
 ARG CODE_SERVER_PATCHES
 USER root
@@ -40,7 +40,7 @@ RUN [ -n "${CODE_SERVER_PATCHES}" ] \
          npm install --prefix "/tmp/security-patches/${pkg}" --omit=dev --ignore-scripts --no-package-lock "${pkg}" || exit 1; \
        done
 
-FROM codercom/code-server:4.146.0-noble@sha256:c33dfc14b6cafb34161357110dc3b674244f701170a4dd1d22a82d2d0893c8aa AS ide
+FROM codercom/code-server:4.150.0-noble@sha256:064bed91becf276647abee24a2943a900df2792cde39277d389ee71f9e8118d1 AS ide
 
 ARG CODE_SERVER_PATCHES
 USER root
