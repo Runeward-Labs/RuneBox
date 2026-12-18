@@ -79,10 +79,30 @@ pub(crate) fn default_tls() -> Arc<rustls::ClientConfig> {
 
 /// Builds a rustls client config (ring provider, safe defaults) trusting
 /// `roots`.
+///
+/// # Panics
+///
+/// Only if the ring provider stops supporting rustls' safe default protocol
+/// versions (TLS 1.2 and 1.3), which it always has.
+#[expect(
+    clippy::expect_used,
+    reason = "the ring provider supports rustls' default protocol versions"
+)]
 pub fn tls_client_config(roots: rustls::RootCertStore) -> rustls::ClientConfig {
-    rustls::ClientConfig::builder()
+    rustls::ClientConfig::builder_with_provider(Arc::new(ring_provider()))
+        .with_safe_default_protocol_versions()
+        .expect("ring supports the default TLS versions")
         .with_root_certificates(roots)
         .with_no_client_auth()
+}
+
+/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
+#[expect(
+    deprecated,
+    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
+)]
+pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }
 
 impl Proxy {

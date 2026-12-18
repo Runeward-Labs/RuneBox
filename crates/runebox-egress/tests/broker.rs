@@ -66,7 +66,9 @@ fn test_ca() -> TestCa {
     let cert = rcgen::generate_simple_self_signed(names).expect("cert");
     let der = CertificateDer::from(cert.cert.der().to_vec());
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()));
-    let server = rustls::ServerConfig::builder()
+    let server = rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(ring_provider()))
+        .with_safe_default_protocol_versions()
+        .expect("TLS versions")
         .with_no_client_auth()
         .with_single_cert(vec![der.clone()], key)
         .expect("server config");
@@ -1373,4 +1375,13 @@ async fn transparent_mode_attributes_the_redirected_connection() {
     assert_eq!(d.reason_code, Some(ReasonCode::Binary));
     assert_eq!(d.binary.as_deref(), Some("/usr/bin/curl"));
     assert!(seen.try_recv().is_err());
+}
+
+/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
+#[expect(
+    deprecated,
+    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
+)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }

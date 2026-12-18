@@ -336,7 +336,9 @@ async fn serve_http_on_tls() {
     roots
         .add(CertificateDer::from(cert.cert.der().to_vec()))
         .unwrap();
-    let client = rustls::ClientConfig::builder()
+    let client = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(ring_provider()))
+        .with_safe_default_protocol_versions()
+        .expect("TLS versions")
         .with_root_certificates(roots)
         .with_no_client_auth();
     let connector = tokio_rustls::TlsConnector::from(Arc::new(client));
@@ -433,4 +435,13 @@ async fn hardened_mode_refuses_to_start_before_binding() {
             .any(|v| v.message.contains("shared static API token")),
         "{err}"
     );
+}
+
+/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
+#[expect(
+    deprecated,
+    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
+)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }

@@ -222,7 +222,9 @@ async fn start_upstream() -> (SocketAddr, String, Arc<Mutex<Vec<Seen>>>) {
     let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
         cert.signing_key.serialize_der(),
     ));
-    let server = rustls::ServerConfig::builder()
+    let server = rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(ring_provider()))
+        .with_safe_default_protocol_versions()
+        .expect("TLS versions")
         .with_no_client_auth()
         .with_single_cert(vec![der], key)
         .expect("server config");
@@ -536,4 +538,13 @@ async fn child_async() {
     let gone = docker(&["inspect", &container_name(&sb.id)]);
     assert!(!gone.status.success(), "container removed");
     mgr.close().await.expect("close");
+}
+
+/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
+#[expect(
+    deprecated,
+    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
+)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }
