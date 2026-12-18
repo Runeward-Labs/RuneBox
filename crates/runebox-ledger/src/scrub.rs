@@ -15,24 +15,33 @@ use crate::ledger::{Event, hash_payload, redact_string};
 /// a known value; pattern matches are simply masked.
 pub const REDACT_MASK: &str = "[REDACTED]";
 
-/// Common credential shapes, so a secret pasted into a command argument,
-/// code snippet or metadata value is masked even when it was never declared.
-/// Intentionally conservative to avoid mangling ordinary payloads.
-const SECRET_PATTERNS: &[&str] = &[
+/// Common credential shapes as `(detector name, pattern)`, so a secret
+/// pasted into a command argument, code snippet or metadata value is masked
+/// even when it was never declared. Intentionally conservative to avoid
+/// mangling ordinary payloads. The names are what a Charter's
+/// `[withhold] detectors` refers to.
+pub const SECRET_DETECTORS: &[(&str, &str)] = &[
     // PEM private key blocks (any key type).
-    r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    (
+        "private-key",
+        r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    ),
     // JSON Web Tokens.
-    r"eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}",
+    (
+        "jwt",
+        r"eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}",
+    ),
     // Provider-specific tokens.
-    r"AKIA[0-9A-Z]{16}",                          // AWS access key id
-    r"gh[pousr]_[A-Za-z0-9]{20,}",                // GitHub tokens
-    r"github_pat_[A-Za-z0-9_]{20,}",              // GitHub PATs
-    r"xox[a-z]-[A-Za-z0-9-]{10,}",                // Slack tokens
-    r"AIza[0-9A-Za-z_\-]{35}",                    // Google API key
-    r"sk-ant-[A-Za-z0-9_\-]{10,}",                // Anthropic keys
-    r"sk-proj-[A-Za-z0-9_\-]{10,}",               // OpenAI project keys
-    r"sk-[A-Za-z0-9_\-]{20,}",                    // OpenAI-style keys
-    r"(?i)bearer[\t\n\f\r ]+[A-Za-z0-9._\-]{8,}", // Authorization: Bearer <token>
+    ("aws-access-key", r"AKIA[0-9A-Z]{16}"),
+    ("github-token", r"gh[pousr]_[A-Za-z0-9]{20,}"),
+    ("github-token", r"github_pat_[A-Za-z0-9_]{20,}"),
+    ("slack-token", r"xox[a-z]-[A-Za-z0-9-]{10,}"),
+    ("google-api-key", r"AIza[0-9A-Za-z_\-]{35}"),
+    ("anthropic-key", r"sk-ant-[A-Za-z0-9_\-]{10,}"),
+    ("openai-key", r"sk-proj-[A-Za-z0-9_\-]{10,}"),
+    ("openai-key", r"sk-[A-Za-z0-9_\-]{20,}"),
+    // Authorization: Bearer <token>
+    ("bearer-token", r"(?i)bearer[\t\n\f\r ]+[A-Za-z0-9._\-]{8,}"),
 ];
 
 fn compile(re: &str) -> Regex {
@@ -41,7 +50,47 @@ fn compile(re: &str) -> Regex {
 }
 
 static BUILTIN: LazyLock<Vec<Regex>> =
-    LazyLock::new(|| SECRET_PATTERNS.iter().map(|p| compile(p)).collect());
+    LazyLock::new(|| SECRET_DETECTORS.iter().map(|(_, p)| compile(p)).collect());
+
+/// The detectors for refusing input. Unlike masking, a refusal must not fire
+/// inside ordinary words (`disk-usage-...` holds `sk-...`), so token shapes
+/// must start at a word boundary. A PEM block starts with `-`, which a word
+/// boundary would reject, so it is used as is.
+static DETECT: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
+    SECRET_DETECTORS
+        .iter()
+        .map(|&(name, p)| {
+            let re = if name == "private-key" {
+                compile(p)
+            } else {
+                compile(&format!(r"\b(?:{p})"))
+            };
+            (name, re)
+        })
+        .collect()
+});
+
+/// The built-in detector names, in table order without repeats.
+pub fn secret_detector_names() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for (name, _) in SECRET_DETECTORS {
+        if !out.contains(name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// The name of the first built-in detector that finds a credential in
+/// `input`, considering only `names` when given. The match itself is never
+/// returned, so callers cannot echo the value.
+pub fn detect_secret(input: &str, names: Option<&[String]>) -> Option<&'static str> {
+    DETECT
+        .iter()
+        .filter(|(name, _)| names.is_none_or(|n| n.iter().any(|w| w == name)))
+        .find(|(_, re)| re.is_match(input))
+        .map(|(name, _)| *name)
+}
 
 static HIGH_ENTROPY_TOKEN: LazyLock<Regex> = LazyLock::new(|| compile(r"[A-Za-z0-9+/=_-]{40,}"));
 
@@ -222,6 +271,34 @@ mod tests {
     use super::*;
 
     const NONE: &[&str] = &[];
+
+    #[test]
+    fn detect_secret_names_the_detector() {
+        let aws = format!("export KEY={}", "AKIA".to_owned() + &"A".repeat(16));
+        assert_eq!(detect_secret(&aws, None), Some("aws-access-key"));
+        let pem = "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----";
+        assert_eq!(detect_secret(pem, None), Some("private-key"));
+        let ant = format!("sk-ant-{}", "x".repeat(20));
+        assert_eq!(detect_secret(&ant, None), Some("anthropic-key"));
+        // Restricted to named detectors.
+        let only = ["private-key".to_owned()];
+        assert_eq!(detect_secret(&aws, Some(&only)), None);
+        assert_eq!(detect_secret(pem, Some(&only)), Some("private-key"));
+        // Token shapes inside ordinary words do not trip a refusal.
+        assert_eq!(detect_secret("disk-usage-monitoring-tool-v2", None), None);
+        assert_eq!(detect_secret("plain text", None), None);
+    }
+
+    #[test]
+    fn detector_names_are_unique_and_ordered() {
+        let names = secret_detector_names();
+        assert_eq!(names.first(), Some(&"private-key"));
+        assert!(names.contains(&"github-token"));
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), names.len());
+    }
 
     #[test]
     fn scrub_string_basics() {

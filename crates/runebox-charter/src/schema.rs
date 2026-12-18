@@ -196,6 +196,9 @@ pub struct Charter {
     /// Agent self-service scheduling.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schedule: Option<Schedule>,
+    /// `[withhold]`: host files and values never sent into the Citadel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub withhold: Option<crate::Withhold>,
 }
 
 impl Charter {

@@ -637,3 +637,51 @@ async fn unknown_sandbox_is_not_found() {
     assert_eq!(err.to_string(), "sandbox \"nope\" not found");
     assert!(h.mgr.kill_sandbox("nope").await.is_err());
 }
+
+#[tokio::test]
+async fn withheld_values_never_reach_the_sandbox() {
+    let h = harness(Some(Duration::from_secs(1))).await;
+    let c = Charter {
+        withhold: Some(runebox_charter::Withhold::default()),
+        ..Charter::default()
+    };
+    h.inject(c, vec![]);
+    let key = format!("AKIA{}", "Z".repeat(16));
+
+    let res = h
+        .mgr
+        .file_write("fake-1", "notes.txt", &format!("aws={key}\n"))
+        .await
+        .expect("write");
+    assert_eq!(res.verdict, Verdict::Deny);
+    assert!(
+        res.reason.contains(r#"detector "aws-access-key""#),
+        "{}",
+        res.reason
+    );
+    assert!(!res.reason.contains(&key));
+    let res = h
+        .mgr
+        .shell("fake-1", &argv(&["echo", &key]), "")
+        .await
+        .expect("shell");
+    assert_eq!(res.verdict, Verdict::Deny);
+    assert_eq!(h.fake.execs(), 0);
+
+    let last = h.records().await.pop().expect("event");
+    assert_eq!(
+        (last.tool.as_str(), last.verdict.as_str()),
+        ("shell", "deny")
+    );
+    assert!(last.args.is_empty());
+    assert!(!format!("{last:?}").contains(&key));
+
+    // Clean input still runs.
+    let res = h
+        .mgr
+        .file_write("fake-1", "notes.txt", "hello")
+        .await
+        .expect("write");
+    assert_eq!(res.verdict, Verdict::Allow);
+    assert_eq!(h.fake.execs(), 1);
+}

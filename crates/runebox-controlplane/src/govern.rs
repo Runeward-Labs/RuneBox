@@ -5,6 +5,7 @@ use std::future::Future;
 use base64::Engine as _;
 use runebox_backend::{ExecRequest, ExecResult};
 use runebox_charter::Verdict;
+use runebox_ledger::REDACT_MASK;
 use runebox_policy::Action;
 use serde::Serialize;
 
@@ -77,6 +78,9 @@ pub(crate) struct GovernCall {
     /// Skips the text scrubber for stdout (binary payloads like
     /// screenshots); stderr is always scrubbed.
     pub(crate) raw_stdout: bool,
+    /// Data the call carries into the sandbox beyond its arguments (the
+    /// `file.write` body), scanned by `[withhold]` but never recorded.
+    pub(crate) payload: String,
 }
 
 impl GovernCall {
@@ -86,7 +90,17 @@ impl GovernCall {
             arg: arg.to_owned(),
             args,
             raw_stdout: false,
+            payload: String::new(),
         }
+    }
+
+    /// The `[withhold]` rule the call's arguments or payload trip.
+    fn withheld(&self, sess: &Session) -> Option<String> {
+        let scan = sess.withhold.as_ref()?;
+        std::iter::once(&self.arg)
+            .chain(&self.args)
+            .chain(std::iter::once(&self.payload))
+            .find_map(|v| scan.value_rule(v))
     }
 
     fn action(&self) -> Action {
@@ -125,6 +139,17 @@ impl Manager {
         Fut: Future<Output = runebox_backend::Result<ExecResult>>,
     {
         sess.ensure_running()?;
+        // Withheld values never enter the sandbox, whatever policy says.
+        // The ledger gets the rule, not the arguments that carried the value.
+        if let Some(rule) = call.withheld(sess) {
+            let reason = format!(
+                "withhold: {} input matches {rule}; refusing to send it into the citadel",
+                call.tool
+            );
+            self.record(sess, &call.tool, REDACT_MASK, &[], "deny", -1, 0, &reason)
+                .await;
+            return Ok(ToolResult::refused(Verdict::Deny, reason));
+        }
         let dec = sess.engine.evaluate(&call.action());
         match dec.verdict {
             Verdict::Allow => {}
@@ -389,7 +414,8 @@ impl Manager {
         let script = format!("mkdir -p \"$(dirname {q})\" && printf %s '{b64}' | base64 -d > {q}");
         let cmd = vec!["sh".into(), "-c".into(), script];
         let req = Self::exec_request(&sess, cmd, &sess.workdir);
-        let call = GovernCall::new("file.write", path, vec![path.to_owned()]);
+        let mut call = GovernCall::new("file.write", path, vec![path.to_owned()]);
+        call.payload = content.to_owned();
         self.govern(&sess, call, || sess.backend.exec(id, req))
             .await
     }

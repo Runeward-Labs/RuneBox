@@ -697,6 +697,7 @@ impl Manager {
         let gov = self
             .prepare_governance_for(&c, &mut env, &mut secrets, Some(id))
             .await?;
+        self.check_withheld_create(&c, None, &rec.owner, "").await?;
         let be = self.registry.open(&c, &self.backend_config).await?;
         let mut spec = spec_from_charter(&c, env.clone());
         gov.apply(&mut spec);

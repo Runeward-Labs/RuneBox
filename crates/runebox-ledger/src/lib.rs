@@ -24,7 +24,10 @@ mod golden_tests;
 
 pub use error::{BundleProblem, LedgerError};
 pub use ledger::{Event, Ledger, redact};
-pub use scrub::{REDACT_MASK, Scrubber, scrub, scrub_string};
+pub use scrub::{
+    REDACT_MASK, SECRET_DETECTORS, Scrubber, detect_secret, scrub, scrub_string,
+    secret_detector_names,
+};
 pub use sign::{
     Bundle, KEY_DIR_NAME, KEY_FILE_NAME, PUB_FILE_NAME, Signer, decode_public_key, verify_bundle,
 };

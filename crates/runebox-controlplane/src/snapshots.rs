@@ -182,6 +182,8 @@ impl Manager {
         if let Some(r) = ident.resources {
             spec.resources = r;
         }
+        self.check_withheld_create(&c, None, &ident.owner, &ident.actor)
+            .await?;
         let be = self.registry.open(&c, &self.backend_config).await?;
         let sb = restore_snapshot(be.as_ref(), snap, spec).await?;
         let kill = || async {

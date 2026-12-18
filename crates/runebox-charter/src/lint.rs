@@ -169,7 +169,43 @@ impl Linter {
         lint_governance_filesystem(p, &mut self.out);
         lint_governance_process(p, &mut self.out);
         lint_workspace(p, &mut self.out);
+        self.withhold(p);
         self.out
+    }
+
+    /// Warns about Charter inputs a create would refuse under `[withhold]`.
+    /// Only paths are checked here; values and `copy_from` contents are
+    /// scanned at create.
+    fn withhold(&mut self, p: &Charter) {
+        let Some(wh) = &p.withhold else {
+            return;
+        };
+        let mut sources: Vec<(String, &str)> = p
+            .files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| !f.file.is_empty())
+            .map(|(i, f)| (format!("file[{i}].file"), f.file.as_str()))
+            .collect();
+        if !p.host.copy_from.is_empty() {
+            sources.push(("host.copy_from".into(), p.host.copy_from.as_str()));
+        }
+        for (field, raw) in sources {
+            let expanded = match (raw.strip_prefix("~/"), &self.home) {
+                (Some(rest), Some(home)) => home.join(rest),
+                _ => PathBuf::from(raw),
+            };
+            let abs = std::path::absolute(&expanded).unwrap_or(expanded);
+            if let Some(glob) = wh.path_rule(&abs, self.home.as_deref()) {
+                self.add(
+                    Severity::Warn,
+                    field,
+                    format!(
+                        "{raw:?} matches withhold path {glob:?}; creating a Citadel from this Charter is refused"
+                    ),
+                );
+            }
+        }
     }
 
     fn capabilities(&mut self, p: &Charter) {
