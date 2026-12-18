@@ -1132,3 +1132,36 @@ fn new_credential_reach_names_new_hosts_and_ports() {
         ]
     );
 }
+
+#[test]
+fn a_child_keeps_the_parents_withhold_rules() {
+    use runebox_charter::Withhold;
+    let mut p = charter("parent", Vec::new(), Verdict::Allow);
+    p.withhold = Some(Withhold {
+        paths: vec![".env".into()],
+        detectors: Some(vec!["private-key".into()]),
+        ..Withhold::default()
+    });
+    let mut c = p.clone();
+    c.name = "child".into();
+    assert!(accepts(&p, &c));
+    // More rules (all detectors, an extra path) are fine.
+    c.withhold = Some(Withhold {
+        paths: vec![".env".into(), "*.pem".into()],
+        detectors: None,
+        ..Withhold::default()
+    });
+    assert!(accepts(&p, &c));
+    for weaker in [
+        None,
+        Some(Withhold::default()),
+        Some(Withhold {
+            paths: vec![".env".into()],
+            detectors: Some(Vec::new()),
+            ..Withhold::default()
+        }),
+    ] {
+        c.withhold = weaker;
+        assert_eq!(refusal(&p, &c).dimension, "withhold");
+    }
+}

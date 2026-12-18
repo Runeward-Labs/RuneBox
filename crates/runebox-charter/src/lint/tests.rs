@@ -960,3 +960,42 @@ fn process_findings() {
     });
     assert!(f.is_empty(), "{f:?}");
 }
+
+#[test]
+fn withhold_warns_on_withheld_sources() {
+    let home = PathBuf::from("/home/u");
+    let p = Charter {
+        host: Host {
+            copy_from: "~/.aws".into(),
+            ..img()
+        },
+        files: vec![
+            File {
+                path: "key".into(),
+                file: "/keys/id_ed25519".into(),
+                ..File::default()
+            },
+            File {
+                path: "ok".into(),
+                file: "/srv/app.toml".into(),
+                ..File::default()
+            },
+        ],
+        withhold: Some(crate::Withhold {
+            paths: vec!["id_*".into(), "~/.aws".into()],
+            ..crate::Withhold::default()
+        }),
+        ..Charter::default()
+    };
+    let f = lint_with_home(&p, Some(home));
+    assert!(has(&f, Severity::Warn, "file[0].file"), "{f:?}");
+    assert!(!has(&f, Severity::Warn, "file[1].file"), "{f:?}");
+    assert!(has(&f, Severity::Warn, "host.copy_from"), "{f:?}");
+    // Without [withhold] the same sources are not flagged.
+    let plain = Charter {
+        withhold: None,
+        ..p
+    };
+    let f = lint_with_home(&plain, Some(PathBuf::from("/home/u")));
+    assert!(!has(&f, Severity::Warn, "file[0].file"), "{f:?}");
+}

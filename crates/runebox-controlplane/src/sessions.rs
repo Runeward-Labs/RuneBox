@@ -36,6 +36,7 @@ use tokio::task::JoinHandle;
 
 use crate::error::{Error, Result};
 use crate::governance::IsolationEvidence;
+use crate::withhold::WithholdScan;
 
 /// Where a session is in its lifecycle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -200,6 +201,8 @@ pub struct Session {
     /// Resolved secret values, redacted from every payload.
     pub(crate) secrets: Vec<String>,
     pub(crate) scrubber: Scrubber,
+    /// The compiled `[withhold]` section, applied to every tool call.
+    pub(crate) withhold: Option<WithholdScan>,
     pub(crate) state: Mutex<SessionState>,
     pub(crate) browsers: Mutex<HashMap<String, BrowserSession>>,
     pub(crate) ide_endpoint: Mutex<String>,
@@ -509,6 +512,7 @@ impl SessionBuilder {
         } else {
             self.run_id
         };
+        let withhold = WithholdScan::from_charter(&self.charter)?;
         Ok(Session {
             sandbox: self.sandbox,
             backend: self.backend,
@@ -530,6 +534,7 @@ impl SessionBuilder {
             model: self.model,
             secrets: self.secrets,
             scrubber: self.scrubber.unwrap_or_default(),
+            withhold,
             state: Mutex::new(SessionState::Running),
             browsers: Mutex::new(HashMap::new()),
             ide_endpoint: Mutex::new(String::new()),

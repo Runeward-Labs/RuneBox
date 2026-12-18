@@ -106,6 +106,7 @@ mod sessions;
 mod snapshots;
 mod statefile;
 mod timefmt;
+mod withhold;
 mod workspaces;
 
 #[cfg(test)]

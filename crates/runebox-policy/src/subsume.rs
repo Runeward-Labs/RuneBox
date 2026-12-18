@@ -41,7 +41,8 @@
 //!   higher; loop detection is at least as sensitive.
 //! - **Secrets and evidence**: every `[[env]]` and `[[file]]` entry is one of
 //!   the parent's; the Chronicle sink is unchanged, redaction is not
-//!   disabled and every parent scrub pattern is kept.
+//!   disabled and every parent scrub pattern is kept; every parent
+//!   `[withhold]` path, detector and pattern is kept.
 //!
 //! Not compared because they grant no authority: the Charter's name and
 //! source, `prompt`, `capabilities` (image discovery), `packages` (installed
@@ -159,6 +160,7 @@ pub fn check_subsumption(
         ("rationing", check_rationing(parent, child)?),
         ("secrets", check_secrets(parent, child)?),
         ("chronicle", check_chronicle(parent, child)?),
+        ("withhold", check_withhold(parent, child)?),
     ];
     Ok(Proof::Subsumed(steps))
 }
@@ -186,6 +188,7 @@ pub fn broadening(
         check_rationing(parent, child),
         check_secrets(parent, child),
         check_chronicle(parent, child),
+        check_withhold(parent, child),
     ]
     .into_iter()
     .filter_map(Result::err)
@@ -1444,6 +1447,38 @@ fn check_features(p: &Charter, c: &Charter) -> Result<String, Refusal> {
         );
     }
     Ok("no added workspace, schedule or IDE capability".into())
+}
+
+fn check_withhold(p: &Charter, c: &Charter) -> Result<String, Refusal> {
+    let Some(pw) = &p.withhold else {
+        return Ok("parent withholds nothing".into());
+    };
+    if !withholds_at_least(pw, c.withhold.as_ref()) {
+        return refuse(
+            "withhold",
+            "the child does not withhold every path, detector and pattern the parent withholds",
+        );
+    }
+    Ok("every parent withhold rule kept".into())
+}
+
+/// Reports whether `child` withholds everything `parent` does. Absent
+/// detectors mean all of them.
+fn withholds_at_least(
+    parent: &runebox_charter::Withhold,
+    child: Option<&runebox_charter::Withhold>,
+) -> bool {
+    let Some(child) = child else {
+        return false;
+    };
+    let detectors = match (&parent.detectors, &child.detectors) {
+        (_, None) => true,
+        (None, Some(_)) => false,
+        (Some(p), Some(c)) => p.iter().all(|d| c.contains(d)),
+    };
+    detectors
+        && parent.paths.iter().all(|g| child.paths.contains(g))
+        && parent.patterns.iter().all(|r| child.patterns.contains(r))
 }
 
 // ---------------------------------------------------------------------------

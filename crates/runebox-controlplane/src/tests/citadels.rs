@@ -124,6 +124,46 @@ async fn isolation_floor_refuses_weaker_sandbox_before_anything_runs() {
 }
 
 #[tokio::test]
+async fn create_refuses_withheld_copy_from_before_the_backend_runs() {
+    let h = harness(None).await;
+    let seed = tempfile::tempdir().expect("tempdir");
+    std::fs::write(seed.path().join(".env"), "API_TOKEN=x").expect("write");
+    h.write_charter(
+        "seeded",
+        &format!(
+            "{BASIC}copy_from = {:?}\n\n[withhold]\npaths = [\".env\"]\n",
+            seed.path().display().to_string()
+        ),
+    );
+    let err = h
+        .mgr
+        .create_sandbox("seeded", CreateOptions::default())
+        .await
+        .expect_err("withheld");
+    assert!(matches!(err, Error::Forbidden(_)), "{err}");
+    assert!(
+        err.to_string()
+            .contains(r#"copy_from entry ".env" matches path ".env""#),
+        "{err}"
+    );
+    assert_eq!(h.fake.creates.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let ev = h.records().await.pop().expect("chronicled");
+    assert_eq!(
+        (ev.tool.as_str(), ev.action.as_str(), ev.verdict.as_str()),
+        ("sandbox", "create", "deny")
+    );
+    assert_eq!(ev.meta["withhold"], "refused");
+    assert!(!ev.meta["reason"].contains("API_TOKEN"), "{:?}", ev.meta);
+
+    // The same tree without the file creates normally.
+    std::fs::remove_file(seed.path().join(".env")).expect("rm");
+    h.mgr
+        .create_sandbox("seeded", CreateOptions::default())
+        .await
+        .expect("create");
+}
+
+#[tokio::test]
 async fn create_fails_on_invalid_scrub_pattern() {
     let h = harness(None).await;
     h.write_charter(

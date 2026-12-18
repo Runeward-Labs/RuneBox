@@ -18,6 +18,7 @@ mod signature;
 mod tabwriter;
 pub mod templates;
 mod validate;
+mod withhold;
 
 pub use duration::{DurationError, parse_duration, parse_go_duration};
 pub use governance::{
@@ -37,6 +38,7 @@ pub use schema::{
 };
 pub use signature::{SIGNATURE_FORMAT, Signature, SignatureError, sign, verify};
 pub use validate::ValidationError;
+pub use withhold::{WITHHOLD_DETECTORS, Withhold, path_matches as withhold_path_matches};
 
 /// The image a Charter without `host.image` runs, pinned by digest.
 pub const DEFAULT_SANDBOX_IMAGE: &str = "ghcr.io/runeeward/runebox-sandbox:v0.4.4@sha256:2d474e36f9e26cff4b14757ab4c26dd239e91c14d4b05ca2220fdb7fec7759c1";

@@ -191,6 +191,11 @@ Please disclose privately; do not open a public issue.
   mounted. Request-time overrides are administrator-only. Set
   `RUNEBOX_COPY_FROM_ROOTS` (a colon-separated allowlist) to confine which host
   directories `copy_from` may read; sources outside the roots fail creation.
+- **Withheld files and values.** A Charter's `[withhold]` section names host
+  paths and credential patterns that never enter a Citadel: create refuses
+  matching `[[file]]` sources, literal env values and `copy_from` entries,
+  and tool calls carrying a match are denied. See
+  [Charters](profiles.md#withholding-files-and-values).
 - **Kubernetes multi-tenancy.** The managed namespace carries Pod Security
   Admission labels (`RUNEBOX_K8S_PSA_ENFORCE`, or the chart's
   `podSecurityStandard`), Citadel containers always drop `ALL` capabilities and

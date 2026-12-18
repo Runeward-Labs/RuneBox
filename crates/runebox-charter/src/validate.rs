@@ -46,6 +46,8 @@ pub enum ValidationError {
     FleetReplicas(i64),
     #[error("ide.port must be between 1 and 65535, got {0}")]
     IdePort(i64),
+    #[error("{0}")]
+    Withhold(String),
 }
 
 impl Charter {
@@ -166,6 +168,9 @@ impl Charter {
         .map_err(ValidationError::Governance)?;
         crate::governance::validate_workspace(self.workspace.as_ref())
             .map_err(ValidationError::Governance)?;
+        if let Some(w) = &self.withhold {
+            w.validate().map_err(ValidationError::Withhold)?;
+        }
         Ok(())
     }
 }

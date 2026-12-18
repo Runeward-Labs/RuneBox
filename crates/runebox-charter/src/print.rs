@@ -181,6 +181,7 @@ fn render_into(w: &mut String, p: &Charter) -> std::fmt::Result {
     render_governance_process(w, p)?;
     render_workspace(w, p)?;
     render_schedule(w, p)?;
+    render_withhold(w, p)?;
     Ok(())
 }
 
@@ -436,6 +437,25 @@ fn render_schedule(w: &mut String, p: &Charter) -> std::fmt::Result {
     };
     writeln!(w, "\n[schedule]")?;
     writeln!(w, "  self_service: {}", s.self_service)
+}
+
+fn render_withhold(w: &mut String, p: &Charter) -> std::fmt::Result {
+    let Some(wh) = &p.withhold else {
+        return Ok(());
+    };
+    writeln!(w, "\n[withhold]")?;
+    if !wh.paths.is_empty() {
+        writeln!(w, "  paths: {}", wh.paths.join(", "))?;
+    }
+    match &wh.detectors {
+        None => writeln!(w, "  detectors: (all built-in)")?,
+        Some(d) if d.is_empty() => writeln!(w, "  detectors: (none)")?,
+        Some(d) => writeln!(w, "  detectors: {}", d.join(", "))?,
+    }
+    if !wh.patterns.is_empty() {
+        writeln!(w, "  patterns: {}", wh.patterns.len())?;
+    }
+    Ok(())
 }
 
 fn render_governance_process(w: &mut String, p: &Charter) -> std::fmt::Result {

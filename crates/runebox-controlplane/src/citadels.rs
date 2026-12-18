@@ -457,6 +457,13 @@ impl Manager {
         if !opts.copy_from.is_empty() {
             spec.seed_dir = Some(runebox_backend::expand_home(&opts.copy_from));
         }
+        self.check_withheld_create(
+            &c,
+            spec.seed_dir.clone(),
+            &opts.owner,
+            &creator_actor(&opts),
+        )
+        .await?;
         let sb = be.create(spec).await?;
 
         if let Err(e) =

@@ -78,6 +78,7 @@ max_cost_usd    = 25.0           # cap reported spend in USD (0 = unlimited)
 | `[ide]` | Optional experimental browser IDE (code-server). Fields: `enabled`, `port` (default 8080), optional `path`, optional `agents = ["claude","codex","cursor"]` (UI hints). Requires `RUNEBOX_ENABLE_EXPERIMENTAL_IDE=1` and the `ide` or `ide-agents` target from `deploy/Dockerfile.ide`. See [Browser IDE](browser-ide.md) for setup and limitations (no desktop GUI embed, no first-class Copilot). |
 | `[workspace]` | Optional persistent workspace: `persist = true` keeps the disk across sleep/wake and control-plane restarts; `idle_timeout = "15m"` (at least `1m`) puts an idle Citadel to sleep. See [Workspaces and context](workspaces-and-context.md). |
 | `[schedule]` | `self_service = true` lets agents create and delete their own scheduled runs over MCP (default false). See [Workspaces and context](workspaces-and-context.md#scheduled-runs). |
+| `[withhold]` | Host files and values never sent into the Citadel. See [Withholding files and values](#withholding-files-and-values). |
 
 ## Secret injection
 
@@ -189,6 +190,35 @@ stay in the Citadel. Pull results back out with:
 ```bash
 runebox export <citadel-id> ./out
 ```
+
+## Withholding files and values
+
+`[withhold]` refuses to send matching host files or values into a Citadel:
+
+```toml
+[withhold]
+paths = [".env", "*.pem", "id_*", "~/.aws"]
+detectors = ["private-key", "aws-access-key"]  # omit for all, [] for none
+patterns = ['ACME-[0-9]{8}']
+```
+
+- `paths`: a glob without `/` matches any path component; one with `/` is
+  anchored at `/` or `~/`. A matching directory covers everything in it.
+- `detectors`: the Chronicle scrubber's credential patterns by name:
+  `private-key`, `jwt`, `aws-access-key`, `github-token`, `slack-token`,
+  `google-api-key`, `anthropic-key`, `openai-key`, `bearer-token`.
+- `patterns`: extra regexes for values.
+
+Create fails, and is chronicled, when a `[[file]]` source path or body, a
+literal `[[env]]` value not marked `secret`, or any `copy_from` entry name
+matches, or any `copy_from` text file's contents match a value rule (binary
+files are skipped; text files over 16 MiB are refused). Every tool call is
+checked too: command arguments, code and `file.write` bodies that match a
+value rule are denied before they run. Errors name the rule, never the value.
+Declared secrets (`secret`, `file` or `op` env, `[[credential]]`) are the
+sanctioned way to pass a credential and are not scanned. `runebox validate`
+warns when a `[[file]]` source or `copy_from` matches `paths`. A delegated
+child Charter must keep every parent rule.
 
 ## Policy engines
 
