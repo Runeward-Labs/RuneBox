@@ -256,13 +256,12 @@ async fn https_absolute_uri_uses_pinned_ip_and_sni() {
     let cert_der = CertificateDer::from(cert.cert.der().to_vec());
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()));
 
-    let server_cfg =
-        rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(ring_provider()))
-            .with_safe_default_protocol_versions()
-            .expect("TLS versions")
-            .with_no_client_auth()
-            .with_single_cert(vec![cert_der.clone()], key)
-            .expect("server config");
+    let server_cfg = rustls::ServerConfig::builder_with_provider(runebox_keys::tls::provider())
+        .with_safe_default_protocol_versions()
+        .expect("TLS versions")
+        .with_no_client_auth()
+        .with_single_cert(vec![cert_der.clone()], key)
+        .expect("server config");
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_cfg));
 
     let ln = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -326,13 +325,4 @@ async fn graceful_shutdown_stops_accepting() {
     assert!(res.is_ok());
     drop(resp_conn);
     assert!(tokio::net::TcpStream::connect(addr).await.is_err());
-}
-
-/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
-#[expect(
-    deprecated,
-    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
-)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }

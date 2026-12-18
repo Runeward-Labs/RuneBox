@@ -1,5 +1,6 @@
 //! Ed25519 key encoding shared by the ledger, Charter signatures and policy
-//! bundles.
+//! bundles, plus (with the `tls` feature) the workspace's rustls crypto
+//! provider.
 //!
 //! Formats match the Go implementation byte for byte: keys are standard
 //! base64, a private key is the 64-byte `seed || public` form, and a key id is
@@ -12,6 +13,9 @@ use sha2::{Digest, Sha256};
 
 mod rename;
 pub use rename::renamed_path;
+
+#[cfg(feature = "tls")]
+pub mod tls;
 
 /// Length of an encoded public key.
 pub const PUBLIC_KEY_LEN: usize = 32;

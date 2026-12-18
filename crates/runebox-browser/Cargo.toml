@@ -24,7 +24,7 @@ httparse.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 runebox-ledger.workspace = true
-# Pins the ring provider for wss:// DevTools URLs (no aws-lc).
+# Pins the aws-lc-rs provider for wss:// DevTools URLs.
 rustls.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }

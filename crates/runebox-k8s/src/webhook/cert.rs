@@ -99,8 +99,8 @@ fn random_serial() -> SerialNumber {
     SerialNumber::from_slice(&b[start..])
 }
 
-/// The fixed prefix of ring's PKCS#8 v1 encoding of a P-256 key, up to the
-/// inner ECPrivateKey's private scalar.
+/// The fixed prefix of the PKCS#8 v1 encoding of a P-256 key that rcgen
+/// (aws-lc-rs) writes, up to the inner ECPrivateKey's private scalar.
 const PKCS8_P256_PREFIX: &[u8] = &[
     0x30, 0x81, 0x87, 0x02, 0x01, 0x00, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02,
     0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x04, 0x6d, 0x30, 0x6b, 0x02,
@@ -186,7 +186,7 @@ mod tests {
     fn leaf_chains_to_ca_and_serves_tls() {
         let names = vec!["svc.ns.svc".to_owned()];
         let b = generate_cert(&names).expect("generate_cert");
-        // The leaf + key must load into a ring-backed rustls server config.
+        // The leaf + key must load into a rustls server config.
         super::super::server::tls_config(&b).expect("tls config");
 
         // And verify against the CA as a client would.
@@ -196,7 +196,7 @@ mod tests {
         }
         let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
             std::sync::Arc::new(roots),
-            std::sync::Arc::new(super::super::server::ring_provider()),
+            runebox_keys::tls::provider(),
         )
         .build()
         .expect("verifier");

@@ -127,11 +127,13 @@ jobs:
   # Release binaries, built on native runners for every target:
   #
   # - Linux: static musl binaries, built natively on x86_64 and arm64 runners
-  #   with the distribution's musl-gcc. ring compiles C and assembly for the
-  #   target, so native builds need no cross C toolchain, emulation or
-  #   container (unlike cross), and no zig linker (unlike cargo-zigbuild).
+  #   with the distribution's musl-gcc. aws-lc-sys compiles C and assembly for
+  #   the target with the cc crate (no CMake), so native builds need no cross
+  #   C toolchain, emulation or container (unlike cross), and no zig linker
+  #   (unlike cargo-zigbuild).
   # - macOS: Apple's toolchain targets both architectures from one runner.
-  # - Windows: MSVC, CLI only.
+  # - Windows: MSVC, CLI only. aws-lc-sys uses its prebuilt NASM objects,
+  #   so the runner needs no NASM or CMake.
   #
   # runebox-egress, runebox-supervisor and runebox-browser run inside
   # Linux sandboxes and Pods, so they ship for Linux only.
@@ -187,7 +189,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
-          # C code (ring) compiles against musl; rustc links the musl
+          # C code (aws-lc-sys) compiles against musl; rustc links the musl
           # target statically with its self-contained CRT.
           echo "CC_$(echo "${{ matrix.target }}" | tr '-' '_')=musl-gcc" >> "$GITHUB_ENV"
       - name: Build

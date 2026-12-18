@@ -55,14 +55,16 @@ toml = { version = "1.1.6", default-features = false, features = ["parse", "disp
 base64 = "0.23"
 hex = "0.4"
 
-# Crypto (same choices as Rune Guard: ring-backed rustls, dalek signatures).
+# Crypto: rustls on the aws-lc-rs provider, dalek signatures.
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 sha2 = "0.11"
 hmac = "0.13"
 rand = "0.10"
 zeroize = "1"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+# RS256 verification for OIDC tokens (ring-compatible API). prebuilt-nasm
+# lets Windows x86_64 builds skip installing NASM (rustls-webpki sets it too).
+aws-lc-rs = { version = "1", features = ["prebuilt-nasm"] }
 subtle = "2"
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 
@@ -80,15 +82,17 @@ http-body-util = "0.1"
 bytes = "1"
 axum = { version = "0.8", features = ["ws"] }
 tower = { version = "0.5", features = ["util"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+# No bundled provider: clients use the process default that
+# `runebox_keys::tls::install_default` sets to aws-lc-rs.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json"] }
 ipnet = "2"
-# OCI registry client for policy bundles (rustls with the ring provider).
+# OCI registry client for policy bundles (rustls with the aws-lc-rs provider).
 oci-client = { version = "0.18", default-features = false, features = ["rustls-tls-no-provider"] }
 http = "1"
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"] }
 webpki-roots = "1"
 # WebSocket client for the browser driver's DevTools connection (rustls with
-# the ring provider via the workspace rustls features; no aws-lc).
+# the aws-lc-rs provider via the workspace rustls features).
 # Plain ws:// only: the CDP client dials the Chromium it launched on
 # loopback, and the server's WebSocket peers come in over its own listener.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake"] }
@@ -128,15 +132,15 @@ clap_complete = "4"
 # stays with the PTY stream).
 crossterm = { version = "0.29", default-features = false, features = ["windows"] }
 
-# Observability: OTLP log export (HTTP/protobuf over a ring-backed reqwest
-# blocking client, no tonic or aws-lc-rs) and Prometheus metrics.
+# Observability: OTLP log export (HTTP/protobuf over a reqwest blocking
+# client on the workspace rustls provider, no tonic) and Prometheus metrics.
 opentelemetry = { version = "0.33", default-features = false, features = ["logs", "trace"] }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["logs"] }
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "logs", "reqwest-blocking-client"] }
 opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "logs"] }
 prost = "0.14"
 # reqwest 0.13 is the client opentelemetry-otlp's HTTP exporter speaks; the
-# no-provider TLS feature keeps it on the ring rustls config we hand it.
+# no-provider TLS feature keeps it on the rustls config we hand it.
 otlp-reqwest = { package = "reqwest", version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
 
 # Platform.
@@ -157,11 +161,11 @@ caps = "0.5"
 libc = "0.2"
 
 # Test-only helpers.
-rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
 
 # Kubernetes
-# kube 4 picks the rustls crypto provider by feature; `ring` keeps it off aws-lc.
-kube = { version = "5.2", default-features = false, features = ["client", "rustls-tls", "ring", "ws", "runtime", "derive", "admission"] }
+# kube picks the rustls crypto provider by feature.
+kube = { version = "5.2", default-features = false, features = ["client", "rustls-tls", "aws-lc-rs", "ws", "runtime", "derive", "admission"] }
 k8s-openapi = { version = "0.29", features = ["latest"] }
 schemars = "1"
 # Certificate validity arithmetic for rcgen.

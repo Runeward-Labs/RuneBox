@@ -81,6 +81,7 @@ pub async fn stage_gvisor_release(
 ) -> Result<Vec<String>> {
     std::fs::create_dir_all(staging)
         .map_err(|e| BackendError::io("create gVisor staging dir", e))?;
+    runebox_keys::tls::install_default();
     let client = reqwest::Client::builder()
         .timeout(DOWNLOAD_TIMEOUT)
         .build()

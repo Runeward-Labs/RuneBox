@@ -22,7 +22,7 @@ runebox-obs.workspace = true
 runebox-policy.workspace = true
 runebox-secrets.workspace = true
 runebox-supervisor.workspace = true
-runebox-keys.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 async-trait.workspace = true
 base64.workspace = true
 cap-std.workspace = true

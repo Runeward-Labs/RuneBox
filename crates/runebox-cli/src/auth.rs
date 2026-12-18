@@ -121,6 +121,7 @@ async fn oidc_device_login(
 ) -> Result<()> {
     let issuer = issuer.trim().trim_end_matches('/').to_owned();
     require_secure_auth_endpoint(&issuer)?;
+    runebox_keys::tls::install_default();
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .build()?;

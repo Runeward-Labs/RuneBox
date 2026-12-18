@@ -4,7 +4,7 @@
 # (no --platform=$BUILDPLATFORM: the Alpine/musl toolchain links a static
 # binary for the distroless runtime below without a cross linker; the
 # release workflow builds each architecture on a native runner). TLS is
-# rustls with ring; no OpenSSL or aws-lc.
+# rustls with aws-lc-rs (built by the cc crate with Alpine's gcc); no OpenSSL.
 FROM rust:1.100-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS build
 RUN apk add --no-cache musl-dev
 WORKDIR /src

@@ -103,7 +103,7 @@ async fn sni_is_used_as_hostname() {
     let t = tp(policy("deny", vec![]), "sb-tp-sni");
     let mut client = redirected_client(t, dst).await;
 
-    let cfg = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(ring_provider()))
+    let cfg = rustls::ClientConfig::builder_with_provider(runebox_keys::tls::provider())
         .with_safe_default_protocol_versions()
         .expect("TLS versions")
         .with_root_certificates(rustls::RootCertStore::empty())
@@ -193,13 +193,4 @@ async fn serve_is_unsupported_off_linux() {
         .await
         .expect_err("unsupported");
     assert_eq!(err.kind(), std::io::ErrorKind::Unsupported);
-}
-
-/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
-#[expect(
-    deprecated,
-    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
-)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }

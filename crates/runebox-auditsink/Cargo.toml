@@ -17,6 +17,7 @@ opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
 otlp-reqwest.workspace = true
 reqwest.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 runebox-ledger.workspace = true
 rustls.workspace = true
 thiserror.workspace = true

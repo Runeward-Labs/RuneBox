@@ -14,6 +14,7 @@ workspace = true
 chrono.workspace = true
 prometheus.workspace = true
 reqwest.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 runebox-ledger.workspace = true
 serde.workspace = true
 tokio.workspace = true

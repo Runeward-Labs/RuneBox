@@ -236,6 +236,7 @@ mod tests {
         let body =
             serde_json::json!({"data": {"data": {"password": "s3cret", "num": 3, "blank": ""}}});
         let (url, token) = fake_vault("/v1/kv/data/database/prod", body).await;
+        runebox_keys::tls::install_default();
         let r = VaultResolver {
             addr: url,
             token: "test-token".into(),

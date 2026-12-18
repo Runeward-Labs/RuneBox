@@ -1,4 +1,4 @@
-//! HTTPS serving (axum over tokio-rustls with the ring provider) and the
+//! HTTPS serving (axum over tokio-rustls with the aws-lc-rs provider) and the
 //! full webhook startup sequence.
 
 use super::{CertBundle, Error, KubePolicySource, Server, load_or_create_cert, register};
@@ -22,7 +22,7 @@ const READ_HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 /// Budget for draining in-flight connections on shutdown.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 
-/// Builds a ring-backed rustls server config (TLS 1.2+, ALPN h2 and
+/// Builds an aws-lc-rs rustls server config (TLS 1.2+, ALPN h2 and
 /// http/1.1) from a PEM certificate chain and key.
 pub fn tls_config(bundle: &CertBundle) -> Result<Arc<ServerConfig>, Error> {
     let certs = CertificateDer::pem_slice_iter(&bundle.cert_pem)
@@ -33,7 +33,7 @@ pub fn tls_config(bundle: &CertBundle) -> Result<Arc<ServerConfig>, Error> {
     }
     let key = PrivateKeyDer::from_pem_slice(&bundle.key_pem)
         .map_err(|e| Error::Tls(format!("parse private key: {e}")))?;
-    let mut cfg = ServerConfig::builder_with_provider(Arc::new(ring_provider()))
+    let mut cfg = ServerConfig::builder_with_provider(runebox_keys::tls::provider())
         .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
         .map_err(|e| Error::Tls(e.to_string()))?
         .with_no_client_auth()
@@ -41,15 +41,6 @@ pub fn tls_config(bundle: &CertBundle) -> Result<Arc<ServerConfig>, Error> {
         .map_err(|e| Error::Tls(e.to_string()))?;
     cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(Arc::new(cfg))
-}
-
-/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
-#[expect(
-    deprecated,
-    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
-)]
-pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }
 
 /// Serves `app` over TLS on `listener` until `shutdown` resolves, then drains
