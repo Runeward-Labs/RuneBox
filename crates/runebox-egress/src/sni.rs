@@ -151,9 +151,13 @@ mod tests {
 
     /// Returns the ClientHello bytes rustls emits for `server_name`.
     fn capture_client_hello(server_name: &str) -> Vec<u8> {
-        let config = rustls::ClientConfig::builder()
-            .with_root_certificates(rustls::RootCertStore::empty())
-            .with_no_client_auth();
+        let config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+            crate::proxy::ring_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .expect("TLS versions")
+        .with_root_certificates(rustls::RootCertStore::empty())
+        .with_no_client_auth();
         let name =
             rustls::pki_types::ServerName::try_from(server_name.to_string()).expect("server name");
         let mut conn = rustls::ClientConnection::new(Arc::new(config), name).expect("client");

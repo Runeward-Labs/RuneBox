@@ -140,10 +140,10 @@ impl ImageStore {
     }
 
     fn client() -> Client {
-        // reqwest is built without a bundled crypto provider. Building a
-        // rustls config installs the crate-feature provider (ring, the only
-        // one compiled in) as the process default if none is set yet.
-        let _ = rustls::ClientConfig::builder();
+        // reqwest is built without a bundled crypto provider. Install ring
+        // (the only one compiled in) as the process default; this fails
+        // harmlessly when a default is already set.
+        let _ = ring_provider().install_default();
         let arch = oci_arch();
         Client::new(ClientConfig {
             protocol: ClientProtocol::Https,
@@ -628,6 +628,15 @@ fn symlink(root: &Dir, original: &str, link: &str) -> io::Result<()> {
 #[cfg(not(unix))]
 fn symlink(root: &Dir, original: &str, link: &str) -> io::Result<()> {
     root.symlink_file(original, link)
+}
+
+/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
+#[expect(
+    deprecated,
+    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
+)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }
 
 #[cfg(test)]
