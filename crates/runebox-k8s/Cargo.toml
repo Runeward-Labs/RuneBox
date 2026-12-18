@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 runebox-controlplane.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 axum.workspace = true
 base64.workspace = true
 futures-util.workspace = true

@@ -126,7 +126,7 @@ impl SandboxCa {
             .map_err(|e| CaError::Mismatch(format!("CA certificate: {e}")))?;
         let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
             Arc::new(roots),
-            Arc::new(crate::proxy::ring_provider()),
+            runebox_keys::tls::provider(),
         )
         .build()
         .map_err(|e| CaError::Mismatch(e.to_string()))?;
@@ -174,11 +174,10 @@ impl SandboxCa {
 
     fn mint(&self, host: &str) -> Result<rustls::ServerConfig, CaError> {
         let (leaf, key_der) = self.mint_leaf(host)?;
-        let mut cfg =
-            rustls::ServerConfig::builder_with_provider(Arc::new(crate::proxy::ring_provider()))
-                .with_safe_default_protocol_versions()?
-                .with_no_client_auth()
-                .with_single_cert(vec![leaf, self.cert_der.clone()], key_der)?;
+        let mut cfg = rustls::ServerConfig::builder_with_provider(runebox_keys::tls::provider())
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(vec![leaf, self.cert_der.clone()], key_der)?;
         cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
         Ok(cfg)
     }

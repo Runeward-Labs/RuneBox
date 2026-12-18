@@ -44,6 +44,7 @@ pub async fn apply(plan: &Plan) -> Result<Vec<String>> {
     } else {
         None
     };
+    runebox_keys::tls::install_default();
     let client = reqwest::Client::builder()
         .timeout(DOWNLOAD_TIMEOUT)
         .build()

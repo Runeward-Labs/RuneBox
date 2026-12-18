@@ -17,8 +17,7 @@ hex.workspace = true
 http.workspace = true
 oci-client.workspace = true
 regex.workspace = true
-runebox-keys.workspace = true
-rustls.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

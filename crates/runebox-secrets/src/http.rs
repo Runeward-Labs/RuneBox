@@ -11,6 +11,7 @@ pub(crate) const BACKEND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Builds the default client used when a resolver has none configured.
 pub(crate) fn default_client() -> Result<reqwest::Client, reqwest::Error> {
+    runebox_keys::tls::install_default();
     reqwest::Client::builder().timeout(BACKEND_TIMEOUT).build()
 }
 

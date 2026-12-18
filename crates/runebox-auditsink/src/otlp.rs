@@ -169,7 +169,7 @@ impl Drop for OtlpSink {
 fn build_provider(endpoint: &str, cfg: &OtlpSinkConfig) -> Result<SdkLoggerProvider, String> {
     let client = otlp_reqwest::blocking::Client::builder()
         .timeout(EXPORT_TIMEOUT)
-        .tls_backend_preconfigured(ring_tls_config()?)
+        .tls_backend_preconfigured(tls_config()?)
         .build()
         .map_err(|e| format!("create otlp http client: {e}"))?;
 
@@ -208,27 +208,18 @@ fn build_provider(endpoint: &str, cfg: &OtlpSinkConfig) -> Result<SdkLoggerProvi
         .build())
 }
 
-/// A rustls client config on the ring provider with the webpki roots.
-fn ring_tls_config() -> Result<rustls::ClientConfig, String> {
+/// A rustls client config on the workspace provider with the webpki roots.
+fn tls_config() -> Result<rustls::ClientConfig, String> {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
     Ok(
-        rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(ring_provider()))
+        rustls::ClientConfig::builder_with_provider(runebox_keys::tls::provider())
             .with_safe_default_protocol_versions()
             .map_err(|e| e.to_string())?
             .with_root_certificates(roots)
             .with_no_client_auth(),
     )
-}
-
-/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
-#[expect(
-    deprecated,
-    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
-)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }
 
 fn parse_endpoint(raw: &str) -> Result<reqwest::Url, Error> {

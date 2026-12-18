@@ -349,6 +349,7 @@ mod tests {
     }
 
     fn resolver(endpoint: String, project: &str, token: &str) -> GcpResolver {
+        runebox_keys::tls::install_default();
         GcpResolver {
             project: project.into(),
             endpoint,

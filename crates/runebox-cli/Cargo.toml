@@ -27,6 +27,7 @@ runebox-charter.workspace = true
 runebox-controlplane.workspace = true
 runebox-credentials.workspace = true
 runebox-k8s.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 runebox-ledger.workspace = true
 runebox-mcp.workspace = true
 runebox-obs.workspace = true

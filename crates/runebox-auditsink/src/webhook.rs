@@ -142,6 +142,7 @@ impl Worker {
                 return;
             }
         };
+        runebox_keys::tls::install_default();
         // Built here, inside the worker's own runtime thread, so a caller
         // running inside an async runtime never owns it.
         let client = match self.client.clone() {

@@ -39,7 +39,7 @@
 //!   refuses to start unless [`runebox_controlplane::hardening`] passes.
 //! - [`ServerConfig::validate`] refuses a non-loopback bind without
 //!   authentication, with short tokens, or over plain HTTP without
-//!   `allow_insecure_http`. TLS uses rustls with the ring provider.
+//!   `allow_insecure_http`. TLS uses rustls with the aws-lc-rs provider.
 
 mod auth;
 mod handlers;
