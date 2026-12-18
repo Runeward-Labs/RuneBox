@@ -16,16 +16,10 @@
 # <package>@<fixed version>:<directory under /usr/lib/code-server>.
 ARG CODE_SERVER_PATCHES="\
 undici@7.30.1:lib/vscode/node_modules \
-shell-quote@1.11.0:lib/vscode/node_modules \
 tar@8.1.2:lib/vscode/node_modules \
 ws@8.23.1:lib/vscode/node_modules \
 zod@4.6.7:lib/vscode/node_modules \
-zod@4.6.7:lib/vscode/node_modules/@github/copilot-sdk/node_modules \
-zod@4.6.7:lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules \
-basic-ftp@6.2.1:node_modules \
-body-parser@2.4.0:node_modules \
-cross-spawn@7.1.2:node_modules \
-follow-redirects@1.16.2:node_modules"
+zod@4.6.7:lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules"
 
 FROM codercom/code-server:4.150.0-noble@sha256:064bed91becf276647abee24a2943a900df2792cde39277d389ee71f9e8118d1 AS code-server-security-patches
 
@@ -45,15 +39,16 @@ FROM codercom/code-server:4.150.0-noble@sha256:064bed91becf276647abee24a2943a900
 ARG CODE_SERVER_PATCHES
 USER root
 COPY --from=code-server-security-patches /tmp/security-patches /tmp/security-patches
-# Ubuntu security updates for the base image (OpenSSL, Brotli, APT and glibc), then the
+# Ubuntu security updates for the base image (OpenSSL, Brotli, APT, glibc and shadow), then the
 # patched JavaScript packages, each checked for the exact version that replaced it.
 # Dependencies a fix adds are copied in without replacing existing modules.
 RUN [ -n "${CODE_SERVER_PATCHES}" ] \
     && apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade --no-install-recommends openssl libssl3t64 libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin locales \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade --no-install-recommends openssl libssl3t64 libbrotli1 apt libapt-pkg6.0t64 libc6 libc-bin locales login passwd \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libbrotli1)" ge 1.1.0-2ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.39-0ubuntu8.13 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge 1:4.13+dfsg1-4ubuntu3.4 \
     && rm -rf /var/lib/apt/lists/* \
     && for patch in ${CODE_SERVER_PATCHES}; do \
          pkg="${patch%%:*}"; dir="/usr/lib/code-server/${patch#*:}"; \
