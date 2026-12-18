@@ -429,7 +429,7 @@ async fn oci_layout_round_trip() {
     assert_eq!(got.policy, src.policy);
 }
 
-/// Building the HTTPS client (ring provider) works and an unreachable
+/// Building the HTTPS client (aws-lc-rs provider) works and an unreachable
 /// registry surfaces as an error rather than a panic.
 #[tokio::test]
 async fn unreachable_registry_is_an_error() {

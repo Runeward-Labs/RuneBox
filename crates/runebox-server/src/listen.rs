@@ -1,4 +1,4 @@
-//! The accept loop: plain HTTP/1.1 or TLS (rustls with the ring provider),
+//! The accept loop: plain HTTP/1.1 or TLS (rustls with the aws-lc-rs provider),
 //! WebSocket upgrades, a 10 s header timeout and graceful shutdown.
 
 use std::future::Future;
@@ -27,7 +27,7 @@ const READ_HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Loads a PEM certificate chain and private key into a ring-backed rustls
+/// Loads a PEM certificate chain and private key into an aws-lc-rs rustls
 /// server configuration (TLS 1.2 and 1.3, HTTP/1.1).
 pub fn tls_acceptor(cert: &Path, key: &Path) -> Result<TlsAcceptor, ServeError> {
     let tls_err = |m: String| ServeError::Tls(m);
@@ -43,7 +43,7 @@ pub fn tls_acceptor(cert: &Path, key: &Path) -> Result<TlsAcceptor, ServeError> 
     }
     let key = PrivateKeyDer::from_pem_file(key)
         .map_err(|e| tls_err(format!("read {}: {e}", key.display())))?;
-    let mut cfg = rustls::ServerConfig::builder_with_provider(Arc::new(ring_provider()))
+    let mut cfg = rustls::ServerConfig::builder_with_provider(runebox_keys::tls::provider())
         .with_safe_default_protocol_versions()
         .map_err(|e| tls_err(e.to_string()))?
         .with_no_client_auth()
@@ -51,15 +51,6 @@ pub fn tls_acceptor(cert: &Path, key: &Path) -> Result<TlsAcceptor, ServeError> 
         .map_err(|e| tls_err(e.to_string()))?;
     cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(TlsAcceptor::from(Arc::new(cfg)))
-}
-
-/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
-#[expect(
-    deprecated,
-    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
-)]
-pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }
 
 /// Serves `router` on `listener` until `shutdown` resolves, then lets open

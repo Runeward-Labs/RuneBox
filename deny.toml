@@ -2,7 +2,7 @@
 #
 # - advisories: RustSec, with every ignore scoped and explained.
 # - licenses: an allowlist compatible with shipping Apache-2.0 binaries.
-# - bans: the TLS stack stays rustls + ring; aws-lc and OpenSSL are refused.
+# - bans: the TLS stack stays rustls + aws-lc-rs; ring and OpenSSL are refused.
 # - sources: crates.io only.
 
 [graph]
@@ -66,12 +66,11 @@ wildcards = "warn"
 allow-wildcard-paths = true
 highlight = "all"
 deny = [
-    # The workspace's TLS is rustls with the ring provider throughout.
-    { crate = "aws-lc-rs", reason = "use rustls with the ring provider" },
-    { crate = "aws-lc-sys", reason = "use rustls with the ring provider" },
-    { crate = "openssl-sys", reason = "no OpenSSL: use rustls with the ring provider" },
-    { crate = "openssl", reason = "no OpenSSL: use rustls with the ring provider" },
-    { crate = "native-tls", reason = "no platform TLS: use rustls with the ring provider" },
+    # The workspace's TLS is rustls with the aws-lc-rs provider throughout.
+    { crate = "ring", reason = "use rustls with the aws-lc-rs provider (runebox_keys::tls)" },
+    { crate = "openssl-sys", reason = "no OpenSSL: use rustls with the aws-lc-rs provider" },
+    { crate = "openssl", reason = "no OpenSSL: use rustls with the aws-lc-rs provider" },
+    { crate = "native-tls", reason = "no platform TLS: use rustls with the aws-lc-rs provider" },
 ]
 
 [sources]

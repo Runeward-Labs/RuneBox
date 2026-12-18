@@ -15,7 +15,7 @@ runebox-charter.workspace = true
 runebox-egress.workspace = true
 runebox-supervisor.workspace = true
 runebox-vmagent.workspace = true
-runebox-keys.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 async-trait.workspace = true
 cap-std.workspace = true
 chrono.workspace = true
@@ -33,7 +33,6 @@ oci-client.workspace = true
 rand.workspace = true
 regex.workspace = true
 reqwest.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

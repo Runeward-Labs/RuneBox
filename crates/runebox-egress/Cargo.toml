@@ -20,6 +20,7 @@ path = "src/main.rs"
 [dependencies]
 runebox-attribution.workspace = true
 runebox-charter.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 runebox-secrets.workspace = true
 base64.workspace = true
 bytes.workspace = true

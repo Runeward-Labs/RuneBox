@@ -122,6 +122,7 @@ fn send(endpoint: &str, body: Vec<u8>) {
     else {
         return;
     };
+    runebox_keys::tls::install_default();
     rt.block_on(async {
         let Ok(client) = reqwest::Client::builder().timeout(SEND_TIMEOUT).build() else {
             return;

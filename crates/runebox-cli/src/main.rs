@@ -7,6 +7,8 @@ use std::io::Write;
 const MAIN_STACK: usize = 8 * 1024 * 1024;
 
 fn main() {
+    // HTTP clients built anywhere below find aws-lc-rs as the TLS provider.
+    runebox_keys::tls::install_default();
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

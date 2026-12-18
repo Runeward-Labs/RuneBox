@@ -9,10 +9,15 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The shared rustls crypto provider (`runebox_keys::tls`).
+tls = ["dep:rustls"]
+
 [dependencies]
 base64.workspace = true
 ed25519-dalek.workspace = true
 hex.workspace = true
+rustls = { workspace = true, optional = true }
 sha2.workspace = true
 thiserror.workspace = true
 

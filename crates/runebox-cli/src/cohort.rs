@@ -192,6 +192,7 @@ struct AgentEventsResp {
 impl FleetClient {
     /// A client of the control plane at `base`.
     pub fn new(base: &str, token: &str) -> Self {
+        runebox_keys::tls::install_default();
         Self {
             base: base.to_owned(),
             token: token.to_owned(),

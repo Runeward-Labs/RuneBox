@@ -5,10 +5,10 @@ use std::fmt;
 use std::sync::RwLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use aws_lc_rs::signature::{RSA_PKCS1_2048_8192_SHA256, RsaPublicKeyComponents};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use reqwest::Url;
-use ring::signature::{RSA_PKCS1_2048_8192_SHA256, RsaPublicKeyComponents};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -141,6 +141,7 @@ fn oidc_err(msg: impl Into<String>) -> Error {
 /// The HTTP client for discovery and JWKS fetches: a 10 second timeout and a
 /// redirect policy that keeps every hop secure and on the original origin.
 fn oidc_http_client() -> Result<reqwest::Client, Error> {
+    runebox_keys::tls::install_default();
     reqwest::Client::builder()
         .timeout(HTTP_TIMEOUT)
         .redirect(reqwest::redirect::Policy::custom(

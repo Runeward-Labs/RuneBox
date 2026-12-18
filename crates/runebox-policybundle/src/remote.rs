@@ -38,10 +38,8 @@ impl Repository {
     /// Connects anonymously to `reference`'s repository, over plain HTTP when
     /// `plain_http` is set.
     pub async fn new(reference: &Reference, plain_http: bool) -> Self {
-        // reqwest is built without a bundled crypto provider. Install ring
-        // (the only one compiled in) as the process default; this fails
-        // harmlessly when a default is already set.
-        let _ = ring_provider().install_default();
+        // reqwest is built without a bundled crypto provider.
+        runebox_keys::tls::install_default();
         let client = Client::new(ClientConfig {
             protocol: if plain_http {
                 ClientProtocol::Http
@@ -189,13 +187,4 @@ impl AsyncWrite for LimitedBuf {
     fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
         Poll::Ready(Ok(()))
     }
-}
-
-/// The ring crypto provider, which the workspace uses for TLS (no aws-lc).
-#[expect(
-    deprecated,
-    reason = "ring is the workspace TLS provider; rustls deprecates it for lacking post-quantum key exchange"
-)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }

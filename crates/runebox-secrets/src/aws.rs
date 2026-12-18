@@ -388,6 +388,7 @@ mod tests {
     }
 
     fn test_resolver(endpoint: String) -> AwsResolver {
+        runebox_keys::tls::install_default();
         AwsResolver {
             region: "us-east-1".into(),
             access_key_id: "AKIAEXAMPLE".into(),

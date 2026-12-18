@@ -16,6 +16,7 @@ runebox-browser.workspace = true
 runebox-charter.workspace = true
 runebox-controlplane.workspace = true
 runebox-credentials.workspace = true
+runebox-keys = { workspace = true, features = ["tls"] }
 axum.workspace = true
 clap.workspace = true
 hex.workspace = true

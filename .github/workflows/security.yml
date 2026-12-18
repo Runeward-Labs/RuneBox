@@ -23,7 +23,7 @@ permissions:
 jobs:
   # Supply-chain policy from deny.toml: RustSec advisories (every ignore is
   # scoped and explained there), the license allowlist, banned crates (no
-  # OpenSSL or aws-lc; TLS is rustls with ring) and crates.io-only sources.
+  # OpenSSL or ring; TLS is rustls with aws-lc-rs) and crates.io-only sources.
   cargo-deny:
     name: cargo-deny
     runs-on: ubuntu-latest
