@@ -5,6 +5,7 @@
 //! scrubber's named detectors plus the Charter's own regexes. A refusal
 //! names the rule and the input (a Charter field, a path), never the value.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
@@ -13,6 +14,13 @@ use runebox_ledger::{Event, detect_secret};
 
 use crate::error::{Error, Result};
 use crate::manager::{Manager, blocking};
+
+/// The largest `copy_from` file whose contents are scanned. A larger text
+/// file is refused rather than sent unscanned.
+const MAX_SCAN_BYTES: u64 = 16 << 20;
+
+/// How much of an oversized file is read to tell binary from text.
+const BINARY_SNIFF_BYTES: u64 = 8 << 10;
 
 /// A compiled `[withhold]` section.
 #[derive(Debug, Clone)]
@@ -45,6 +53,11 @@ impl WithholdScan {
         }))
     }
 
+    /// Whether any value rule is active (a detector or a pattern).
+    fn has_value_rules(&self) -> bool {
+        self.rules.detectors.as_ref().is_none_or(|d| !d.is_empty()) || !self.patterns.is_empty()
+    }
+
     /// The rule a value trips, such as `detector "private-key"`.
     pub(crate) fn value_rule(&self, s: &str) -> Option<String> {
         if s.is_empty() {
@@ -69,7 +82,7 @@ impl WithholdScan {
 
     /// Checks what a create sends from the host: `[[file]]` sources and
     /// bodies, literal `[[env]]` values not marked secret, and every entry
-    /// of the `copy_from` tree (paths only). Declared secrets are the
+    /// of the `copy_from` tree (names and regular file contents). Declared secrets are the
     /// sanctioned way to hand a Citadel a credential and are not scanned.
     pub(crate) fn check_create(&self, c: &Charter, seed_dir: Option<&Path>) -> Result<()> {
         for (i, f) in c.files.iter().enumerate() {
@@ -107,7 +120,8 @@ impl WithholdScan {
     }
 
     /// Walks `root` without following symlinks and refuses the first
-    /// withheld entry. An unreadable directory is left to the backend copy.
+    /// withheld entry name or regular file body. An unreadable directory or
+    /// file is left to the backend copy.
     fn check_tree(&self, root: &Path) -> Result<()> {
         let mut stack = vec![root.to_path_buf()];
         while let Some(dir) = stack.pop() {
@@ -123,12 +137,78 @@ impl WithholdScan {
                         &rule,
                     ));
                 }
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                let Ok(ft) = entry.file_type() else {
+                    continue;
+                };
+                if ft.is_dir() {
                     stack.push(path);
+                } else if ft.is_file() {
+                    let rel = path.strip_prefix(root).unwrap_or(&path);
+                    let what = format!("copy_from file {:?}", rel.display().to_string());
+                    match self.file_body_rule(&path) {
+                        Body::Clean => {}
+                        Body::Match(rule) => return Err(refusal(&what, &rule)),
+                        Body::TooLarge => {
+                            return Err(Error::forbidden(format!(
+                                "withhold: {what} is over the {} MiB scan limit; \
+                                 refusing to send it into the citadel unscanned",
+                                MAX_SCAN_BYTES >> 20
+                            )));
+                        }
+                    }
                 }
             }
         }
         Ok(())
+    }
+}
+
+/// What a `copy_from` file body scan found.
+enum Body {
+    Clean,
+    Match(String),
+    TooLarge,
+}
+
+impl WithholdScan {
+    /// Scans a regular file's contents. Files holding a NUL byte are binary
+    /// and skipped; a text file over [`MAX_SCAN_BYTES`] is `TooLarge`.
+    fn file_body_rule(&self, path: &Path) -> Body {
+        if !self.has_value_rules() {
+            return Body::Clean;
+        }
+        let Ok(mut f) = std::fs::File::open(path) else {
+            return Body::Clean;
+        };
+        let Ok(len) = f.metadata().map(|m| m.len()) else {
+            return Body::Clean;
+        };
+        let mut buf = Vec::new();
+        if len > MAX_SCAN_BYTES {
+            if (&mut f)
+                .take(BINARY_SNIFF_BYTES)
+                .read_to_end(&mut buf)
+                .is_ok()
+                && buf.contains(&0)
+            {
+                return Body::Clean;
+            }
+            return Body::TooLarge;
+        }
+        // One byte past the cap catches a file that grew since the stat.
+        if f.take(MAX_SCAN_BYTES + 1).read_to_end(&mut buf).is_err() {
+            return Body::Clean;
+        }
+        if buf.contains(&0) {
+            return Body::Clean;
+        }
+        if buf.len() as u64 > MAX_SCAN_BYTES {
+            return Body::TooLarge;
+        }
+        match self.value_rule(&String::from_utf8_lossy(&buf)) {
+            Some(rule) => Body::Match(rule),
+            None => Body::Clean,
+        }
     }
 }
 
@@ -325,6 +405,79 @@ mod tests {
             "{msg}"
         );
         assert!(msg.contains(r#"path "*.pem""#), "{msg}");
+    }
+
+    #[test]
+    fn copy_from_file_contents() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("deploy")).expect("mkdir");
+        std::fs::write(dir.path().join("deploy/notes.txt"), "nothing to see").expect("write");
+        let c = charter(Withhold {
+            patterns: vec!["ACME-[0-9]{6}".into()],
+            ..Withhold::default()
+        });
+        scan(&c).check_create(&c, Some(dir.path())).expect("clean");
+
+        // Binary files (holding a NUL) are skipped.
+        let mut bin = pem().into_bytes();
+        bin.push(0);
+        std::fs::write(dir.path().join("blob.bin"), bin).expect("write");
+        scan(&c)
+            .check_create(&c, Some(dir.path()))
+            .expect("binary skipped");
+
+        std::fs::write(dir.path().join("deploy/key.txt"), pem()).expect("write");
+        let err = scan(&c)
+            .check_create(&c, Some(dir.path()))
+            .expect_err("key");
+        let msg = err.to_string();
+        assert!(
+            msg.contains(r#"copy_from file "deploy/key.txt" matches detector "private-key""#),
+            "{msg}"
+        );
+        assert!(!msg.contains("AAAA"), "{msg}");
+        assert_eq!(err.client_status(), Some(403));
+
+        std::fs::remove_file(dir.path().join("deploy/key.txt")).expect("rm");
+        std::fs::write(dir.path().join("deploy/id.cfg"), "id=ACME-123456").expect("write");
+        let msg = scan(&c)
+            .check_create(&c, Some(dir.path()))
+            .expect_err("pattern")
+            .to_string();
+        assert!(msg.contains("withhold.patterns[0]"), "{msg}");
+        assert!(!msg.contains("123456"), "{msg}");
+    }
+
+    #[test]
+    fn copy_from_oversized_text_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let big = dir.path().join("big.log");
+        let f = std::fs::File::create(&big).expect("create");
+        f.set_len(MAX_SCAN_BYTES + 1).expect("len");
+        // A sparse file reads as NULs, so give it a text head.
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&big)
+            .and_then(|mut f| std::io::Write::write_all(&mut f, &[b'a'; 16 << 10]))
+            .expect("head");
+        let c = charter(Withhold::default());
+        let msg = scan(&c)
+            .check_create(&c, Some(dir.path()))
+            .expect_err("too large")
+            .to_string();
+        assert!(
+            msg.contains(r#"copy_from file "big.log" is over the 16 MiB"#),
+            "{msg}"
+        );
+
+        // With no value rules, contents are not read at all.
+        let c = charter(Withhold {
+            detectors: Some(Vec::new()),
+            ..Withhold::default()
+        });
+        scan(&c)
+            .check_create(&c, Some(dir.path()))
+            .expect("no value rules");
     }
 
     #[test]

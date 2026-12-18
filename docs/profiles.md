@@ -211,7 +211,8 @@ patterns = ['ACME-[0-9]{8}']
 
 Create fails, and is chronicled, when a `[[file]]` source path or body, a
 literal `[[env]]` value not marked `secret`, or any `copy_from` entry name
-matches. `copy_from` file contents are not scanned. Every tool call is
+matches, or any `copy_from` text file's contents match a value rule (binary
+files are skipped; text files over 16 MiB are refused). Every tool call is
 checked too: command arguments, code and `file.write` bodies that match a
 value rule are denied before they run. Errors name the rule, never the value.
 Declared secrets (`secret`, `file` or `op` env, `[[credential]]`) are the
