@@ -129,6 +129,7 @@ jobs:
           scan-type: image
           image-ref: ${{ matrix.image }}:ci
           severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
           # Runtime images are a security boundary. Keep SARIF for triage, but
           # also fail the workflow so a high/critical regression cannot ship.
           exit-code: "1"

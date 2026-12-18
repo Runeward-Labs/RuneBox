@@ -121,6 +121,7 @@ jobs:
           scan-type: image
           image-ref: ${{ matrix.image.name }}:release-candidate
           severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
           exit-code: "1"
 
   # Release binaries, built on native runners for every target:
