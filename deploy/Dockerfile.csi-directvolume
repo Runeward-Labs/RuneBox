@@ -18,9 +18,9 @@ COPY deploy/csi-directvolume/patches /patches
 RUN apk add --no-cache patch \
     && for p in /patches/*.patch; do patch -p1 --fuzz=0 < "$p" || exit 1; done \
     && go vet ./pkg/...
-# golang.org/x/net 0.62.0 fixes CVE-2026-78661 in Kata's pinned 0.60.0.
+# golang.org/x/net 0.64.0 fixes CVE-2026-78661, CVE-2026-97044 and CVE-2026-97047 in Kata's pinned 0.60.0.
 RUN --mount=type=cache,target=/go/pkg/mod \
-    go get golang.org/x/net@v0.62.0 \
+    go get golang.org/x/net@v0.64.0 \
     && CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${KATA_VERSION}-runebox" \
     -o /out/directvolplugin ./cmd/directvolplugin
