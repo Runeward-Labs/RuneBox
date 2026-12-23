@@ -66,12 +66,13 @@ jobs:
             || { echo "::error::dist/mcp/server.json on main is ${version}, not ${TAG#v}"; exit 1; }
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null \
             || { echo "::error::no GitHub release for $TAG"; exit 1; }
-          repo="${image#ghcr.io/}"; repo="${repo%:*}"
-          token=$(curl --fail --silent --show-error "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r .token)
+          # The image is registry/owner/name:tag; ask its registry anonymously.
+          registry="${image%%/*}"; repo="${image#*/}"; repo="${repo%:*}"
+          token=$(curl --fail --silent --show-error "https://${registry}/token?scope=repository:${repo}:pull" | jq -r .token)
           curl --fail --silent --show-error --output /dev/null \
             -H "Authorization: Bearer ${token}" \
             -H "Accept: application/vnd.oci.image.index.v1+json" \
-            "https://ghcr.io/v2/${repo}/manifests/${TAG}" \
+            "https://${registry}/v2/${repo}/manifests/${TAG}" \
             || { echo "::error::${image} is not published"; exit 1; }
           ./mcp-publisher validate dist/mcp/server.json
       - name: Log in with GitHub OIDC
