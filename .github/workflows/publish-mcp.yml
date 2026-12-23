@@ -1,0 +1,80 @@
+name: publish MCP registry entry
+
+# Publishes dist/mcp/server.json from main to the MCP registry for an existing
+# release. The registry grants the io.github.Runeward-Labs namespace to this
+# repository's GitHub OIDC token; the interactive `mcp-publisher login github`
+# cannot publish to an organization namespace. Run it by hand after a release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to list (for example v0.4.7)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-mcp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # server.json comes from main, never from the tag: a tagged copy can carry
+    # metadata the registry has since refused.
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag }}
+      MCP_PUBLISHER_VERSION: v1.8.23
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      - name: Check the release, image and manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]] \
+            || { echo "::error::tag must look like v1.2.3 or v1.2.3-rc.1"; exit 1; }
+          python3 scripts/check-sdk-versions.py "$TAG"
+          version=$(jq -r .version dist/mcp/server.json)
+          image=$(jq -r '.packages[0].identifier' dist/mcp/server.json)
+          [ "v${version}" = "$TAG" ] \
+            || { echo "::error::dist/mcp/server.json on main is ${version}, not ${TAG#v}"; exit 1; }
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null \
+            || { echo "::error::no GitHub release for $TAG"; exit 1; }
+          repo="${image#ghcr.io/}"; repo="${repo%:*}"
+          token=$(curl --fail --silent --show-error "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r .token)
+          curl --fail --silent --show-error --output /dev/null \
+            -H "Authorization: Bearer ${token}" \
+            -H "Accept: application/vnd.oci.image.index.v1+json" \
+            "https://ghcr.io/v2/${repo}/manifests/${TAG}" \
+            || { echo "::error::${image} is not published"; exit 1; }
+          ./mcp-publisher validate dist/mcp/server.json
+      - name: Log in with GitHub OIDC
+        run: ./mcp-publisher login github-oidc
+      - name: Publish
+        run: ./mcp-publisher publish dist/mcp/server.json
