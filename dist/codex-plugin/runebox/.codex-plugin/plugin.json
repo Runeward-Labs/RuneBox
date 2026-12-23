@@ -1,6 +1,6 @@
 {
   "name": "runebox",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "Govern Codex execution with isolated Citadels, scoped Charters, approvals, budgets, and signed Chronicles.",
   "author": {
     "name": "Rune Box"

@@ -1,6 +1,6 @@
 {
   "name": "@runebox/sdk",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "TypeScript SDK for Rune Box, the open-source governance harness for AI agents: policy, approvals, isolation, budgets, persistent workspaces and signed evidence.",
   "type": "module",
   "license": "Apache-2.0",

@@ -2,8 +2,8 @@ apiVersion: v2
 name: runebox
 description: Rune Box, an environment where your AI agent can roam freely but with receipts. CRDs, controller, Citadels, and an optional control plane.
 type: application
-version: 0.4.6
-appVersion: "0.4.6"
+version: 0.4.7
+appVersion: "0.4.7"
 home: https://github.com/Runeward-Labs/RuneBox
 sources:
   - https://github.com/Runeward-Labs/RuneBox
