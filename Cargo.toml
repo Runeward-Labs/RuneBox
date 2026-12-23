@@ -87,7 +87,7 @@ tower = { version = "0.5", features = ["util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json"] }
 ipnet = "2"
 # OCI registry client for policy bundles (rustls with the aws-lc-rs provider).
-oci-client = { version = "0.18", default-features = false, features = ["rustls-tls-no-provider"] }
+oci-client = { version = "0.20", default-features = false, features = ["rustls-tls-no-provider"] }
 http = "1"
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"] }
 webpki-roots = "1"
