@@ -19,30 +19,29 @@ The MCP tools this server exposes are documented in
 
 ## Validate and publish to the registry
 
-The MCP registry is published to with the official [`mcp-publisher`][publisher]
-CLI. From this directory:
+The registry entry is published from GitHub Actions, after the release and its
+`ghcr.io/runeward-labs/runebox` image exist:
 
 ```bash
-# 1. Install the publisher CLI (macOS/Linux). Homebrew:
-brew install mcp-publisher
-#    …or grab the prebuilt release binary:
-#    curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher && sudo mv mcp-publisher /usr/local/bin/
-
-# 2. Authenticate. GitHub auth proves you own the io.github.Runeward-Labs/* namespace.
-mcp-publisher login github
-
-# 3. Validate the manifest against the registry schema, then publish.
-mcp-publisher publish ./server.json
+gh workflow run publish-mcp.yml --repo Runeward-Labs/RuneBox --ref main -f tag=v0.4.7
 ```
 
-The `name` namespace (`io.github.Runeward-Labs/...`) must match the GitHub account
-you authenticate as — that ownership check is how the registry prevents
-namespace squatting. Because this is an **organization** namespace, your
-membership in `Runeward-Labs` must be **public** for GitHub auth to grant it
-(Org → People → publicize membership), and you must re-run
-`mcp-publisher login github` after changing that so the token reflects it.
-Bump `version` on every release and keep it in sync with the OCI image tag under
-`packages[].version`.
+The workflow (`.github/workflows/publish-mcp.yml`) runs only from `main` and
+uses `server.json` from `main`. It checks that the manifest version matches the
+tag and that the release and image exist, runs `mcp-publisher validate`, then
+logs in with GitHub OIDC and publishes. OIDC grants the `io.github.Runeward-Labs/*`
+namespace to this repository. `mcp-publisher login github` cannot publish to an
+organization namespace.
+
+To check the manifest locally without publishing (needs [`mcp-publisher`][publisher]):
+
+```bash
+mcp-publisher validate ./server.json
+```
+
+The registry allows a `description` of at most 100 characters;
+`scripts/check-sdk-versions.py` enforces that in CI. Bump `version` on every
+release and keep it in sync with the OCI image tag in `packages[].identifier`.
 
 ## Configure runebox as an MCP server in a client
 

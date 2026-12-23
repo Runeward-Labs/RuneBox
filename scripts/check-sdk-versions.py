@@ -14,6 +14,20 @@ GITHUB_REPOSITORY = "Runeward-Labs/RuneBox"
 GITHUB_URL = f"https://github.com/{GITHUB_REPOSITORY}"
 MCP_NAME = "io.github.Runeward-Labs/runebox"
 MCP_IMAGE = "ghcr.io/runeward-labs/runebox"
+# The MCP registry refuses a server.json description longer than this.
+MCP_DESCRIPTION_MAX = 100
+
+
+def mcp_description_error(description: object) -> "str | None":
+    """Why the registry would refuse this server.json description, if it would."""
+    if not isinstance(description, str) or not description.strip():
+        return "MCP manifest needs a description"
+    if len(description) > MCP_DESCRIPTION_MAX:
+        return (
+            f"MCP manifest description is {len(description)} characters; "
+            f"the registry allows {MCP_DESCRIPTION_MAX}"
+        )
+    return None
 
 
 def python_project_version() -> str:
@@ -150,6 +164,9 @@ def main() -> int:
         raise SystemExit(f"MCP OCI image {image!r} must be {MCP_IMAGE}:v{actual}")
     if manifest["name"] != MCP_NAME or manifest["repository"]["url"] != GITHUB_URL:
         raise SystemExit(f"MCP manifest must name {MCP_NAME!r} and {GITHUB_URL!r}")
+    description_error = mcp_description_error(manifest.get("description"))
+    if description_error:
+        raise SystemExit(description_error)
     # The registry accepts the image only when its label equals the name.
     dockerfile = (ROOT / "deploy/Dockerfile").read_text(encoding="utf-8")
     if f'LABEL io.modelcontextprotocol.server.name="{MCP_NAME}"\n' not in dockerfile:
