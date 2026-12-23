@@ -2,7 +2,7 @@
 # Rune Box installer: installs the `runebox` CLI.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/Runeeward/RuneBox/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Runeward-Labs/RuneBox/main/install.sh | sh
 #
 # Environment overrides:
 #   RUNEBOX_VERSION   release tag to install (default: latest)
@@ -12,7 +12,7 @@
 #
 set -eu
 
-REPO="Runeeward/RuneBox"
+REPO="Runeward-Labs/RuneBox"
 BIN_NAME="runebox"
 # The command was called runeward before v0.4.4; linked for one release.
 OLD_BIN_NAME="runeward"
@@ -86,9 +86,14 @@ fi
 # Escape hatches (NOT recommended):
 #   - RUNEBOX_INSECURE_SKIP_SIGNATURE=1 bypasses cosign verification only.
 #   - RUNEBOX_INSECURE_SKIP_CHECKSUM=1 bypasses both signature + checksum checks.
-# Releases are signed by release.yml in this repository, under its current name
-# (RuneBox) or its earlier name (runeward) for v0.4.0 and v0.4.1.
-identity='^https://github\.com/Runeeward/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/tags/.*$'
+# Each release is signed by release.yml in this repository, run for its own
+# tag. Earlier releases carry the repository name they were signed under.
+case "$version" in
+  v0.4.[01])   signer="Runeeward/runeward" ;;
+  v0.4.[2-6])  signer="Runeeward/RuneBox" ;;
+  *)           signer="$REPO" ;;
+esac
+identity="https://github.com/${signer}/.github/workflows/release.yml@refs/tags/${version}"
 issuer="https://token.actions.githubusercontent.com"
 skip_checksum="${RUNEBOX_INSECURE_SKIP_CHECKSUM:-0}"
 if [ "$skip_checksum" = "1" ]; then
@@ -104,7 +109,7 @@ elif $DLO "$tmp/checksums.txt" "$base/checksums.txt" 2>/dev/null; then
     if $DLO "$tmp/checksums.txt.sigstore.json" "$base/checksums.txt.sigstore.json" 2>/dev/null; then
       cosign verify-blob \
         --bundle "$tmp/checksums.txt.sigstore.json" \
-        --certificate-identity-regexp "$identity" \
+        --certificate-identity "$identity" \
         --certificate-oidc-issuer "$issuer" \
         "$tmp/checksums.txt" >/dev/null \
         || err "cosign verification failed for checksums.txt (set RUNEBOX_INSECURE_SKIP_SIGNATURE=1 to override)"
@@ -116,7 +121,7 @@ elif $DLO "$tmp/checksums.txt" "$base/checksums.txt" 2>/dev/null; then
       cosign verify-blob \
         --certificate "$tmp/checksums.txt.pem" \
         --signature "$tmp/checksums.txt.sig" \
-        --certificate-identity-regexp "$identity" \
+        --certificate-identity "$identity" \
         --certificate-oidc-issuer "$issuer" \
         "$tmp/checksums.txt" >/dev/null \
         || err "cosign verification failed for checksums.txt (set RUNEBOX_INSECURE_SKIP_SIGNATURE=1 to override)"

@@ -8,7 +8,7 @@
 
 [host]
 type    = "container"
-image   = "ghcr.io/runeeward/runebox-sandbox:latest"
+image   = "ghcr.io/runeward-labs/runebox-sandbox:latest"
 user    = "agent"        # non-root
 workdir = "/workspace"   # starts empty: clone fresh each session
 

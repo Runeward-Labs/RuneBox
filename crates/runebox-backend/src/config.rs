@@ -120,11 +120,9 @@ const ALL_ENV: &[&str] = &[
 pub const DEFAULT_IMAGE: &str =
     "debian:stable-slim@sha256:fbfb4059d2127120aa05b6e6064523d2102552f0cf0026ddf0701c12f1f8f3e0";
 /// The egress sidecar image used when `RUNEBOX_EGRESS_IMAGE` is unset: the
-/// published image of this release, so a deny Citadel works without a local build.
-pub const DEFAULT_EGRESS_IMAGE: &str = concat!(
-    "ghcr.io/runeeward/runebox-egress:v",
-    env!("CARGO_PKG_VERSION")
-);
+/// published image of this release, so a deny Citadel works without a local
+/// build. Release builds pin it by digest (`build.rs`).
+pub const DEFAULT_EGRESS_IMAGE: &str = env!("RUNEBOX_DEFAULT_EGRESS_IMAGE");
 /// The Kubernetes namespace used when `RUNEBOX_K8S_NAMESPACE` is unset.
 pub const DEFAULT_K8S_NAMESPACE: &str = "runebox";
 
@@ -527,7 +525,7 @@ mod tests {
         assert_eq!(c.psa_enforce_level(), "restricted");
         assert_eq!(c.egress_pull_policy(), "IfNotPresent");
         assert_eq!(c.egress_image(), DEFAULT_EGRESS_IMAGE);
-        assert!(DEFAULT_EGRESS_IMAGE.starts_with("ghcr.io/runeeward/runebox-egress:v"));
+        assert!(DEFAULT_EGRESS_IMAGE.starts_with("ghcr.io/runeward-labs/runebox-egress:v"));
         assert!(c.k8s_network_policy());
         assert_eq!(c.k8s_network_policy_mode(), NetworkPolicyMode::PublicEgress);
         assert!(c.kube_context().is_none());

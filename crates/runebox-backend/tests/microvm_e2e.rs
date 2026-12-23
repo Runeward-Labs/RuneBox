@@ -12,7 +12,7 @@
 //! from the test host.
 //!
 //! `RUNEBOX_TEST_MICROVM_SUPERVISED=1` also runs a supervised, read-only
-//! sandbox from `ghcr.io/runeeward/runebox-sandbox:latest` (or
+//! sandbox from `ghcr.io/runeward-labs/runebox-sandbox:latest` (or
 //! `RUNEBOX_TEST_MICROVM_SUPERVISED_IMAGE`), an image carrying
 //! `runebox-supervisor`.
 //!
@@ -327,7 +327,7 @@ async fn microvm_supervised_read_only() {
         return;
     }
     let image = match env("RUNEBOX_TEST_MICROVM_SUPERVISED_IMAGE") {
-        s if s.is_empty() => "ghcr.io/runeeward/runebox-sandbox:latest".to_owned(),
+        s if s.is_empty() => "ghcr.io/runeward-labs/runebox-sandbox:latest".to_owned(),
         s => s,
     };
     let be = MicroVm::new(BackendConfig::from_env())

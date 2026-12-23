@@ -173,7 +173,10 @@ mod tests {
 
     #[test]
     fn infers_official_images() {
-        let got = charter_capabilities(&charter("ghcr.io/runeeward/runebox-sandbox:latest", &[]));
+        let got = charter_capabilities(&charter(
+            "ghcr.io/runeward-labs/runebox-sandbox:latest",
+            &[],
+        ));
         assert_eq!(got, ["python", "node", "browser"]);
         assert!(charter_capabilities(&charter("debian:stable-slim", &[])).is_empty());
         assert!(charter_capabilities(&charter("runebox-ide:latest", &[])).is_empty());

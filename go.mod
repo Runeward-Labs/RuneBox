@@ -1,4 +1,4 @@
-// Deprecated: Rune Box no longer ships Go packages. It is written in Rust; see https://github.com/Runeeward/RuneBox.
+// Deprecated: Rune Box no longer ships Go packages. It is written in Rust; see https://github.com/Runeward-Labs/RuneBox.
 module github.com/Runewardd/runeward
 
 go 1.21

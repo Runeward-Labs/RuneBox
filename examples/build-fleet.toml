@@ -12,7 +12,7 @@
 
 [host]
 type    = "container"
-image   = "ghcr.io/runeeward/runebox-agent:latest"
+image   = "ghcr.io/runeward-labs/runebox-agent:latest"
 user    = "agent"
 workdir = "/workspace"
 # Optional: start every worker from a copy of an existing scaffold/repo.

@@ -125,7 +125,7 @@ cp target/release/runebox "$DEMO_TMP/runebox"
 echo
 echo "=== 2. Start Rune Box with an isolated state directory ==="
 RUNEBOX_STATE_DIR="$DEMO_TMP/state" \
-RUNEBOX_EGRESS_IMAGE="ghcr.io/runeeward/runebox-egress:latest" \
+RUNEBOX_EGRESS_IMAGE="ghcr.io/runeward-labs/runebox-egress:latest" \
   "$DEMO_TMP/runebox" --config-dir "$REPO_ROOT/examples" serve \
   --port "$DEMO_PORT" >"$ARTIFACT_DIR/server.log" 2>&1 &
 SERVER_PID=$!

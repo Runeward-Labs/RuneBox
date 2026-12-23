@@ -1,7 +1,7 @@
 # runebox (Python SDK for Rune Box)
 
 A dependency-light Python client and agent-framework adapters for
-[Rune Box](https://github.com/Runeeward/RuneBox), the open-source
+[Rune Box](https://github.com/Runeward-Labs/RuneBox), the open-source
 **governance harness for AI agents** (formerly Runeward Sandbox). Install it
 as `runee-box` and import it as `runebox`.
 Put policy, human approvals, isolated Citadels, Rationing, and signed Chronicles

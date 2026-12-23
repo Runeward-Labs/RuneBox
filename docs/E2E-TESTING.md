@@ -88,7 +88,7 @@ mkdir -p bin && cp target/release/runebox bin/runebox
 | `RUNEBOX_STATE_DIR`     | where the audit ledger is written                 | OS cache dir                |
 | `RUNEBOX_KUBE_CONTEXT`  | kube-context for the k8s backend                  | current context             |
 | `RUNEBOX_K8S_NAMESPACE` | namespace for sandbox pods                        | `runebox`                  |
-| `RUNEBOX_EGRESS_IMAGE`  | egress sidecar/init image ref                     | `ghcr.io/runeeward/runebox-egress:v<version>` |
+| `RUNEBOX_EGRESS_IMAGE`  | egress sidecar/init image ref                     | `ghcr.io/runeward-labs/runebox-egress:v<version>`, pinned by digest in releases |
 | `RUNEBOX_API_TOKEN`     | bearer token for `serve --token` and REST clients | (unset; open local serve)   |
 | `GITHUB_TOKEN`           | optional GitHub credential explicitly imported by a Charter | unset |
 | `OPENAI_BASE_URL`        | optional OpenAI-compatible gateway explicitly imported by a Charter | provider default |
@@ -109,7 +109,7 @@ Use a scratch state dir so test runs are isolated and easy to wipe:
 export RUNEBOX_STATE_DIR="$(mktemp -d)/runebox-state"
 ```
 
-The example profiles live in `[examples/](https://github.com/Runeeward/RuneBox/tree/main/examples)`:
+The example profiles live in `[examples/](https://github.com/Runeward-Labs/RuneBox/tree/main/examples)`:
 
 
 | Profile         | Backend | Demonstrates                                      |
@@ -319,7 +319,7 @@ policy verdicts and egress allowlist. **The profile's image must ship Chromium
 and the `runebox-browser` driver**, and it must not carry an `ENTRYPOINT` that
 fights Rune Box's `sleep infinity` keep-alive. Use the **`browser-stateful`**
 profile (`examples/browser-stateful.toml`, image `runebox-sandbox:dev` built
-from `[deploy/Dockerfile.sandbox](https://github.com/Runeeward/RuneBox/blob/main/deploy/Dockerfile.sandbox)`),
+from `[deploy/Dockerfile.sandbox](https://github.com/Runeward-Labs/RuneBox/blob/main/deploy/Dockerfile.sandbox)`),
 which ships both binaries and keeps the container alive.
 
 > On a deny-by-default profile, `runebox-browser` transparently injects the
@@ -976,7 +976,7 @@ point any HTTP-capable client at `serve`'s `/mcp` endpoint instead of stdio.
 
 ## 9. Framework adapters
 
-The `[adapters/](https://github.com/Runeeward/RuneBox/tree/main/adapters)`
+The `[adapters/](https://github.com/Runeward-Labs/RuneBox/tree/main/adapters)`
 directory has thin, typed clients over the REST API plus lazy-loaded
 agent-framework tool factories. Neither package ships its own test suite (TS has
 `build`/`typecheck` only), so we smoke-test them against a **running `serve`**.

@@ -1,7 +1,7 @@
 # Rune Box adapters
 
 Client libraries and agent-framework integrations for
-[Rune Box](https://github.com/Runeeward/RuneBox) — the open-source
+[Rune Box](https://github.com/Runeward-Labs/RuneBox) — the open-source
 **governance harness** for AI agents (formerly Runeward Sandbox). The Python package is
 `runee-box` on PyPI (import `runebox`), the npm package is `@runebox/sdk`, and
 the CLI is `runebox`.

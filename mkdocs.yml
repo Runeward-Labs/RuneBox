@@ -1,8 +1,8 @@
 site_name: Rune Box
 site_description: An environment where your agent can roam freely but with receipts. The open-source governance harness for AI agents.
-site_url: https://runeeward.github.io/RuneBox/
-repo_url: https://github.com/Runeeward/RuneBox
-repo_name: Runeeward/RuneBox
+site_url: https://runeward-labs.github.io/RuneBox/
+repo_url: https://github.com/Runeward-Labs/RuneBox
+repo_name: Runeward-Labs/RuneBox
 edit_uri: edit/main/docs/
 copyright: Copyright &copy; 2026 The runeward Authors
 
@@ -83,4 +83,4 @@ nav:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/Runeeward/RuneBox
+      link: https://github.com/Runeward-Labs/RuneBox

@@ -1,7 +1,7 @@
 # Default values for the runebox chart.
 
 image:
-  repository: ghcr.io/runeeward/runebox
+  repository: ghcr.io/runeward-labs/runebox
   # tag defaults to "v" + .Chart.AppVersion (the release tag) when empty.
   tag: ""
   # The image's index digest (sha256:...), appended as tag@digest. The

@@ -4,9 +4,9 @@ description: Rune Box, an environment where your AI agent can roam freely but wi
 type: application
 version: 0.4.6
 appVersion: "0.4.6"
-home: https://github.com/Runeeward/RuneBox
+home: https://github.com/Runeward-Labs/RuneBox
 sources:
-  - https://github.com/Runeeward/RuneBox
+  - https://github.com/Runeward-Labs/RuneBox
 keywords:
   - ai
   - agents

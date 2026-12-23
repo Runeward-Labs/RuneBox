@@ -42,7 +42,7 @@ exposes `runebox_actions_duration_seconds_bucket` (with an `le` label),
 ## Grafana dashboard
 
 A ready-to-import dashboard lives at
-[`deploy/grafana/runebox-dashboard.json`](https://github.com/Runeeward/RuneBox/blob/main/deploy/grafana/runebox-dashboard.json).
+[`deploy/grafana/runebox-dashboard.json`](https://github.com/Runeward-Labs/RuneBox/blob/main/deploy/grafana/runebox-dashboard.json).
 It contains only panels built from the metrics above: deny ratio,
 require-approval rate, action rate by verdict, top tools by action rate, p95
 action duration per tool, sandbox creation rate/total, and a build-info table.
@@ -60,7 +60,7 @@ dashboard is repointed by that single selection.
 ## Alert rules
 
 Prometheus alerting rules live at
-[`deploy/prometheus/runebox-alerts.yaml`](https://github.com/Runeeward/RuneBox/blob/main/deploy/prometheus/runebox-alerts.yaml).
+[`deploy/prometheus/runebox-alerts.yaml`](https://github.com/Runeward-Labs/RuneBox/blob/main/deploy/prometheus/runebox-alerts.yaml).
 Reference the file from `prometheus.yml` and reload (or restart) Prometheus:
 
 ```yaml

@@ -137,10 +137,18 @@ jobs:
   #
   # runebox-egress, runebox-supervisor and runebox-browser run inside
   # Linux sandboxes and Pods, so they ship for Linux only.
+  # The CLI pins its default egress image by digest, so a release builds the
+  # binaries only after images-merge has pushed and recorded that image. A dry
+  # run pushes no images and builds with the version tag alone.
   binaries:
     name: binaries (${{ matrix.os }}/${{ matrix.arch }})
-    needs: verify
-    if: ${{ inputs.mode != 'sandbox-image' && inputs.mode != 'runtime-images' }}
+    needs: [verify, images-merge]
+    if: >-
+      ${{ !cancelled()
+      && inputs.mode != 'sandbox-image' && inputs.mode != 'runtime-images'
+      && needs.verify.result == 'success'
+      && (needs.images-merge.result == 'success'
+          || (inputs.mode == 'dry-run' && needs.images-merge.result == 'skipped')) }}
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -192,6 +200,25 @@ jobs:
           # C code (aws-lc-sys) compiles against musl; rustc links the musl
           # target statically with its self-contained CRT.
           echo "CC_$(echo "${{ matrix.target }}" | tr '-' '_')=musl-gcc" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ env.MODE == 'release' }}
+        with:
+          name: image-digest-runebox-egress
+          path: image-digests
+      - name: Pin the default egress image
+        if: ${{ env.MODE == 'release' }}
+        run: |
+          ref=$(cat image-digests/runebox-egress)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          want="ghcr.io/runeward-labs/runebox-egress:${RELEASE_REF}@"
+          [ "${RELEASE_REF}" = "v${version}" ] || { echo "::error::tag ${RELEASE_REF} is not Cargo version ${version}"; exit 1; }
+          case "${ref}" in
+            "${want}"sha256:*) ;;
+            *) echo "::error::egress image ${ref} is not ${want}<digest>"; exit 1 ;;
+          esac
+          echo "RUNEBOX_EGRESS_DIGEST=${ref#*@}" >> "$GITHUB_ENV"
+          # build.rs refuses to build without the digest from here on.
+          echo "RUNEBOX_EGRESS_DIGEST_REQUIRED=1" >> "$GITHUB_ENV"
       - name: Build
         env:
           TARGET: ${{ matrix.target }}
@@ -265,7 +292,13 @@ jobs:
     # Do not create a partial release when any shipped runtime image fails the
     # high/critical vulnerability gate.
     needs: [verify, image-security, binaries]
-    if: ${{ inputs.mode != 'sandbox-image' && inputs.mode != 'runtime-images' }}
+    # !cancelled(): a dry run skips images-merge, which binaries depends on.
+    if: >-
+      ${{ !cancelled()
+      && inputs.mode != 'sandbox-image' && inputs.mode != 'runtime-images'
+      && needs.verify.result == 'success'
+      && needs.image-security.result == 'success'
+      && needs.binaries.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -298,7 +331,7 @@ jobs:
       #
       # - checksums.txt.sigstore.json: a Sigstore bundle (current cosign):
       #     cosign verify-blob --bundle checksums.txt.sigstore.json \
-      #       --certificate-identity-regexp '^https://github\.com/Runeeward/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/tags/.*$' \
+      #       --certificate-identity-regexp '^https://github\.com/Runeward-Labs/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/tags/.*$' \
       #       --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
       #       checksums.txt
       # - checksums.txt.sig + checksums.txt.pem: the detached signature and
@@ -343,13 +376,13 @@ jobs:
           fail_on_unmatched_files: true
           files: dist-release/*
 
-  # Homebrew formula -> brew install Runeeward/tap/runebox. For one release
+  # Homebrew formula -> brew install Runeward-Labs/tap/runebox. For one release
   # it also links the old command name runeward to runebox. The tap's
   # formula_renames.json maps the old formula name runeward to runebox, so
   # existing installs move over on upgrade.
   #
   # Needs a repo secret HOMEBREW_TAP_TOKEN (a token with write access to
-  # Runeeward/homebrew-tap). Without it the formula is rendered but not
+  # Runeward-Labs/homebrew-tap). Without it the formula is rendered but not
   # pushed, so a release never fails on it.
   homebrew:
     needs: [publish]
@@ -375,7 +408,7 @@ jobs:
           # Rendered by the Rune Box release workflow; do not edit by hand.
           class Runebox < Formula
             desc "Environment where your agent can roam freely but with receipts"
-            homepage "https://github.com/Runeeward/RuneBox"
+            homepage "https://github.com/Runeward-Labs/RuneBox"
             license "Apache-2.0"
 
             on_macos do
@@ -421,7 +454,7 @@ jobs:
             echo "HOMEBREW_TAP_TOKEN is not set; skipping the tap upload"
             exit 0
           fi
-          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/Runeeward/homebrew-tap.git" tap
+          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/Runeward-Labs/homebrew-tap.git" tap
           mkdir -p tap/Formula
           cp runebox.rb tap/Formula/runebox.rb
           cd tap
@@ -506,8 +539,8 @@ jobs:
 
   # Keyless (Fulcio/Rekor) signature over each manifest list by digest.
   # Signing the digest covers every tag that points at it. Verify with:
-  #   cosign verify ghcr.io/runeeward/runebox:<tag> \
-  #     --certificate-identity-regexp '^https://github\.com/Runeeward/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/.*$' \
+  #   cosign verify ghcr.io/runeward-labs/runebox:<tag> \
+  #     --certificate-identity-regexp '^https://github\.com/Runeward-Labs/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/.*$' \
   #     --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
   images-merge:
     name: manifest ${{ matrix.image.name }}
@@ -576,7 +609,7 @@ jobs:
   # Package the Helm chart with Rune Box's own images pinned by digest, and
   # publish every image's digest as images.json with a keyless signature:
   #   cosign verify-blob --bundle images.json.sigstore.json \
-  #     --certificate-identity-regexp '^https://github\.com/Runeeward/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/tags/.*$' \
+  #     --certificate-identity-regexp '^https://github\.com/Runeward-Labs/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/tags/.*$' \
   #     --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   #     images.json
   chart:
@@ -609,7 +642,7 @@ jobs:
           helm package deploy/helm/runebox --destination dist-chart \
             --version "${RELEASE_REF#v}" --app-version "${RELEASE_REF#v}"
           helm template runebox dist-chart/runebox-*.tgz --set server.enabled=true \
-            | grep -E '^\s+image: ' | grep runeeward/runebox \
+            | grep -E '^\s+image: ' | grep runeward-labs/runebox \
             | grep -v '@sha256:' && { echo "::error::chart image not pinned"; exit 1; } || true
       - name: Sign images.json with cosign (keyless)
         working-directory: dist-chart
