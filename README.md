@@ -9,9 +9,9 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
-  <a href="https://github.com/Runeeward/RuneBox/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Runeeward/RuneBox/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Runeward-Labs/RuneBox/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Runeward-Labs/RuneBox/actions/workflows/ci.yml/badge.svg"></a>
   <a href="Cargo.toml"><img alt="Rust MSRV 1.95" src="https://img.shields.io/badge/rust-1.95%2B-orange.svg"></a>
-  <a href="https://github.com/Runeeward/RuneBox/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Runeeward/RuneBox?sort=semver"></a>
+  <a href="https://github.com/Runeward-Labs/RuneBox/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Runeward-Labs/RuneBox?sort=semver"></a>
 </p>
 
 Put enforceable policy, human approvals, isolated execution, budgets, and signed evidence around
@@ -39,13 +39,15 @@ unset `env://` value is not presented as launch-ready.
 
 ```bash
 runebox doctor quickstart                     # explain setup problems safely
-runebox fix quickstart --yes                  # apply the safe local repairs doctor found
+runebox fix quickstart --yes                  # apply the safe local repairs doctor found (v0.4.7)
 runebox --config-dir .runebox serve          # dashboard + governed REST API
 runebox evidence export quickstart -o run.json
 runebox evidence verify run.json              # independent policy/audit verification
 ```
 
 ### Doctor and fix
+
+Stable check IDs, the backend checks and `runebox fix` arrive in v0.4.7.
 
 Every `doctor` check has a stable ID (`state.dir`, `config.policies`, ...), shown in the text report and in `--json`. `runebox fix` makes the repairs that are safe and local: it creates missing directories, tightens file modes and writes a missing starter policy. It only prints the plan unless you pass `--yes`, and `--check ID` limits it to one check. Checks with no safe repair print the manual step.
 
@@ -94,7 +96,7 @@ Choose the package that matches how you use Rune Box:
 
 | Install with | What it installs | Command |
 | --- | --- | --- |
-| [Homebrew](https://github.com/Runeeward/homebrew-tap) | Rune Box CLI for macOS or Linux | `brew install Runeeward/tap/runebox` |
+| [Homebrew](https://github.com/Runeward-Labs/homebrew-tap) | Rune Box CLI for macOS or Linux | `brew install Runeward-Labs/tap/runebox` |
 | [PyPI](https://pypi.org/project/runee-box/) | Python client and agent-framework adapters | `python -m pip install runee-box` |
 | [npm](https://www.npmjs.com/package/@runebox/sdk) | TypeScript client and agent-framework tools | `npm install @runebox/sdk` |
 
@@ -107,7 +109,7 @@ replace the CLI/runtime.
 Local sandboxes require a running Docker, OrbStack, or Podman engine.
 
 ```bash
-brew install Runeeward/tap/runebox
+brew install Runeward-Labs/tap/runebox
 runebox version
 runebox quickstart
 ```
@@ -138,16 +140,16 @@ Vercel AI SDK, and LangChain.js installation options.
 The signed macOS/Linux installer requires
 [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/) so it can fail closed while
 verifying the checksum manifest. Windows binaries are available from
-[Releases](https://github.com/Runeeward/RuneBox/releases).
+[Releases](https://github.com/Runeward-Labs/RuneBox/releases).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Runeeward/RuneBox/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Runeward-Labs/RuneBox/main/install.sh | sh
 ```
 
 To build the current `main` branch, use Rust **1.95** or newer (the workspace MSRV):
 
 ```bash
-git clone https://github.com/Runeeward/RuneBox
+git clone https://github.com/Runeward-Labs/RuneBox
 cd RuneBox
 cargo build --release --locked -p runebox-cli --bin runebox
 ./target/release/runebox version
@@ -211,7 +213,7 @@ runebox policy learn run.json > proposed-policy.toml
 
 `policy learn` never edits a policy automatically. It verifies the evidence first, skips redacted
 actions, produces exact matches, and requires a human to review and broaden them.
-Strict-egress denials become exact `[[network.rule]]` allows (never for a host the trail also
+From v0.4.7, strict-egress denials become exact `[[network.rule]]` allows (never for a host the trail also
 allowed), and binary-attribution refusals show the `[[endpoint]]` `binaries` change.
 
 ## Security posture
@@ -238,7 +240,8 @@ allowed), and binary-attribution refusals show the `[[endpoint]]` `binaries` cha
   recording, but its individual commands are not intercepted for approval. Use governed tool calls
   when command-level policy and signed verdicts are required.
 - Report vulnerabilities privately using [SECURITY.md](SECURITY.md). Rune Box remains pre-1.0;
-  residual limitations are tracked in [ROADMAP.md](ROADMAP.md).
+  residual limitations are listed in the [security model](docs/security-model.md) and the
+  [open issues](https://github.com/Runeward-Labs/RuneBox/issues).
 
 ## What's inside the environment
 
@@ -299,7 +302,7 @@ Release binaries ship for Linux (static musl, amd64/arm64), macOS (amd64/arm64) 
 - [Browser IDE](docs/browser-ide.md) (experimental code-server proxy)
 - [Security model](docs/security-model.md)
 - [End-to-end testing](docs/E2E-TESTING.md)
-- Published site: [runeeward.github.io/RuneBox](https://runeeward.github.io/RuneBox/)
+- Published site: [runeward-labs.github.io/RuneBox](https://runeward-labs.github.io/RuneBox/)
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under
 [Apache 2.0](LICENSE).

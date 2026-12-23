@@ -1,16 +1,16 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.Runeeward/runebox",
+  "name": "io.github.Runeward-Labs/runebox",
   "description": "Agent governance harness with Docker/Kubernetes Citadels, policy, Conclave approvals, budgets, and signed Chronicles.",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "repository": {
-    "url": "https://github.com/Runeeward/RuneBox",
+    "url": "https://github.com/Runeward-Labs/RuneBox",
     "source": "github"
   },
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/runeeward/runebox:v0.4.6",
+      "identifier": "ghcr.io/runeward-labs/runebox:v0.4.7",
       "transport": {
         "type": "stdio"
       },

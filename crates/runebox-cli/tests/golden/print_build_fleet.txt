@@ -5,7 +5,7 @@ policy (Charter): build-fleet
 source:  $REPO/examples/build-fleet.toml
 
 host.type     container
-host.image    ghcr.io/runeeward/runebox-agent:latest
+host.image    ghcr.io/runeward-labs/runebox-agent:latest
 host.workdir  /workspace
 host.user     agent
 

@@ -4,7 +4,7 @@
 
 | Install with | What it installs | Command |
 | --- | --- | --- |
-| [Homebrew](https://github.com/Runeeward/homebrew-tap) | Rune Box CLI for macOS or Linux | `brew install Runeeward/tap/runebox` |
+| [Homebrew](https://github.com/Runeward-Labs/homebrew-tap) | Rune Box CLI for macOS or Linux | `brew install Runeward-Labs/tap/runebox` |
 | [PyPI](https://pypi.org/project/runee-box/) | Python client and agent-framework adapters | `python -m pip install runee-box` |
 | [npm](https://www.npmjs.com/package/@runebox/sdk) | TypeScript client and agent-framework tools | `npm install @runebox/sdk` |
 
@@ -17,7 +17,7 @@ replace the CLI/runtime.
 Homebrew installs the current signed CLI release on macOS or Linux:
 
 ```bash
-brew install Runeeward/tap/runebox
+brew install Runeward-Labs/tap/runebox
 runebox version
 runebox quickstart
 ```
@@ -56,18 +56,18 @@ The installer requires `curl` or `wget`, `tar`, a SHA-256 utility, and
 signed checksum manifest is verified before the archive checksum and install.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Runeeward/RuneBox/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Runeward-Labs/RuneBox/main/install.sh | sh
 ```
 
 Pin a release or location:
 
 ```bash
 RUNEBOX_VERSION=v0.4.4 RUNEBOX_BIN_DIR="$HOME/.local/bin" \
-  sh -c "$(curl -fsSL https://raw.githubusercontent.com/Runeeward/RuneBox/main/install.sh)"
+  sh -c "$(curl -fsSL https://raw.githubusercontent.com/Runeward-Labs/RuneBox/main/install.sh)"
 ```
 
 The shell installer supports macOS and Linux. Windows CLI archives are available from
-[GitHub Releases](https://github.com/Runeeward/RuneBox/releases); the in-sandbox helpers are Linux
+[GitHub Releases](https://github.com/Runeward-Labs/RuneBox/releases); the in-sandbox helpers are Linux
 binaries because they run inside Docker or Kubernetes.
 
 ## From source
@@ -76,7 +76,7 @@ The documentation follows `main`. Build from source with **Rust 1.95** or newer 
 changes:
 
 ```bash
-git clone https://github.com/Runeeward/RuneBox
+git clone https://github.com/Runeward-Labs/RuneBox
 cd RuneBox
 cargo build --release --locked -p runebox-cli --bin runebox
 ./target/release/runebox version
@@ -90,21 +90,20 @@ The Linux-only helpers build the same way: `-p runebox-egress`, `-p runebox-supe
 Published multi-architecture images:
 
 ```bash
-docker pull ghcr.io/runeeward/runebox:latest
-docker pull ghcr.io/runeeward/runebox-egress:latest
-docker pull ghcr.io/runeeward/runebox-agent:latest
-docker pull ghcr.io/runeeward/runebox-sandbox:latest
-docker pull ghcr.io/runeeward/runebox-ide:latest
-docker pull ghcr.io/runeeward/runebox-ide-agents:latest
+docker pull ghcr.io/runeward-labs/runebox:latest
+docker pull ghcr.io/runeward-labs/runebox-egress:latest
+docker pull ghcr.io/runeward-labs/runebox-agent:latest
+docker pull ghcr.io/runeward-labs/runebox-sandbox:latest
+docker pull ghcr.io/runeward-labs/runebox-ide:latest
+docker pull ghcr.io/runeward-labs/runebox-ide-agents:latest
 ```
 
-Images and release checksums are signed keylessly by the release workflow. The repository was
-renamed from `Runeeward/runebox` to `Runeeward/RuneBox`, so the identity accepts both names.
-Verify `checksums.txt` from a release:
+Images and release checksums are signed keylessly by the release workflow, run for the release's
+tag. Verify `checksums.txt` from a release, with its tag (for example `v0.4.7`) for `<tag>`:
 
 ```bash
 cosign verify-blob --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/Runeeward/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/tags/.*$' \
+  --certificate-identity https://github.com/Runeward-Labs/RuneBox/.github/workflows/release.yml@refs/tags/<tag> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 ```
@@ -112,18 +111,23 @@ cosign verify-blob --bundle checksums.txt.sigstore.json \
 Verify an image:
 
 ```bash
-cosign verify ghcr.io/runeeward/runebox:<tag> \
-  --certificate-identity-regexp '^https://github\.com/Runeeward/(runeward|RuneBox)/\.github/workflows/release\.yml@refs/.*$' \
+cosign verify ghcr.io/runeward-labs/runebox:<tag> \
+  --certificate-identity https://github.com/Runeward-Labs/RuneBox/.github/workflows/release.yml@refs/tags/<tag> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+Releases up to v0.4.6 were signed under the repository's earlier names. For those, use
+`https://github.com/Runeeward/RuneBox/...` (v0.4.2 to v0.4.6) or
+`https://github.com/Runeeward/runeward/...` (v0.4.0 and v0.4.1) in the identity, with the same
+workflow path and tag.
+
 Each release also publishes `images.json`, the digest of every image it built, with a signature
 (`images.json.sigstore.json`; verify it like `checksums.txt`). The release's Helm chart already pins
-Rune Box's own images by digest. The binary's built-in egress image is the release tag
-(`ghcr.io/runeeward/runebox-egress:v<version>`), since the binary is built before the image exists;
-to pin it outside the chart, set `RUNEBOX_EGRESS_IMAGE` to the `runebox-egress` entry in `images.json`.
+Rune Box's own images by digest. From v0.4.7, released binaries pin their built-in egress image by
+digest too. A binary built from source uses the version tag
+(`ghcr.io/runeward-labs/runebox-egress:v<version>`); set `RUNEBOX_EGRESS_IMAGE` to pin it.
 
-See [SECURITY.md](https://github.com/Runeeward/RuneBox/blob/main/SECURITY.md) for more.
+See [SECURITY.md](https://github.com/Runeward-Labs/RuneBox/blob/main/SECURITY.md) for more.
 
 ## Runtime prerequisites
 

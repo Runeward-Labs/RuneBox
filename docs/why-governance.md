@@ -156,8 +156,7 @@ identity). It also names an honest gap. Rune Box today authenticates its own API
 with bearer tokens and *injects* outbound secrets into the Citadel — exactly the
 copyable-secret model that key-bound agent identity is designed to replace.
 Adopting proof-of-possession identity for the API and for the Citadel's outbound
-calls is tracked in the
-[roadmap](https://github.com/Runeeward/RuneBox/blob/main/ROADMAP.md).
+calls is not implemented yet.
 
 ## Honest boundaries
 

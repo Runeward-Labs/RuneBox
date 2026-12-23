@@ -29,8 +29,8 @@ set a gVisor or Kata `runtime_class` as described in the
 - `cargo`, `curl`, `jq`, and `asciinema` are installed (the script builds
   `runebox` with `cargo build --release`).
 - An OpenAI API key is stored in `~/.runebox-openai.key` with mode `0600`.
-- The published `ghcr.io/runeeward/runebox-agent:latest` and
-  `ghcr.io/runeeward/runebox-egress:latest` images are reachable.
+- The published `ghcr.io/runeward-labs/runebox-agent:latest` and
+  `ghcr.io/runeward-labs/runebox-egress:latest` images are reachable.
 
 The script never prints the API key. Rune Box injects it into the Citadel and
 scrubs declared secrets and common credential formats from the transcript.

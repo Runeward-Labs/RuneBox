@@ -8,7 +8,7 @@
 
 [host]
 type    = "container"
-image   = "ghcr.io/runeeward/runebox-sandbox:latest" # published quickstart image
+image   = "ghcr.io/runeward-labs/runebox-sandbox:latest" # published quickstart image
 workdir = "/workspace"
 
 # Deny everything on the network except the model/API + code host we name.

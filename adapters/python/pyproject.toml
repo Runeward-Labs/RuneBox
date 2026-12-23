@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "runee-box"
-version = "0.4.6"
+version = "0.4.7"
 description = "Python SDK for Rune Box, the open-source governance harness for AI agents: policy, approvals, isolation, budgets, persistent workspaces and signed evidence."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -30,11 +30,11 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/Runeeward/RuneBox"
-Repository = "https://github.com/Runeeward/RuneBox"
-Documentation = "https://runeeward.github.io/RuneBox/"
-Issues = "https://github.com/Runeeward/RuneBox/issues"
-Changelog = "https://github.com/Runeeward/RuneBox/releases"
+Homepage = "https://github.com/Runeward-Labs/RuneBox"
+Repository = "https://github.com/Runeward-Labs/RuneBox"
+Documentation = "https://runeward-labs.github.io/RuneBox/"
+Issues = "https://github.com/Runeward-Labs/RuneBox/issues"
+Changelog = "https://github.com/Runeward-Labs/RuneBox/releases"
 
 [project.optional-dependencies]
 # Framework adapters are opt-in; they are imported lazily so the base client

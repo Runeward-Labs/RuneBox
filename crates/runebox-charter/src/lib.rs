@@ -41,7 +41,7 @@ pub use validate::ValidationError;
 pub use withhold::{WITHHOLD_DETECTORS, Withhold, path_matches as withhold_path_matches};
 
 /// The image a Charter without `host.image` runs, pinned by digest.
-pub const DEFAULT_SANDBOX_IMAGE: &str = "ghcr.io/runeeward/runebox-sandbox:v0.4.4@sha256:2d474e36f9e26cff4b14757ab4c26dd239e91c14d4b05ca2220fdb7fec7759c1";
+pub const DEFAULT_SANDBOX_IMAGE: &str = "ghcr.io/runeward-labs/runebox-sandbox:v0.4.4@sha256:2d474e36f9e26cff4b14757ab4c26dd239e91c14d4b05ca2220fdb7fec7759c1";
 
 /// Host uid reserved for the strict-mode egress proxy; sandboxes may not run
 /// as it, because iptables exempts its traffic from interception.

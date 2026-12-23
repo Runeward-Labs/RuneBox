@@ -1,7 +1,7 @@
 # @runebox/sdk (TypeScript SDK for Rune Box)
 
 A dependency-light TypeScript client and [Vercel AI SDK](https://sdk.vercel.ai)
-tool wrappers for [Rune Box](https://github.com/Runeeward/RuneBox), the
+tool wrappers for [Rune Box](https://github.com/Runeward-Labs/RuneBox), the
 open-source **governance harness for AI agents** (formerly Runeward Sandbox).
 Put policy, human approvals, isolated Citadels,
 Rationing, and signed Chronicles around an existing agent without replacing

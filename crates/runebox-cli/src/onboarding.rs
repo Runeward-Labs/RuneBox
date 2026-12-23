@@ -18,7 +18,7 @@ policy_default = "allow"
 
 [host]
 type    = "container"
-image   = "ghcr.io/runeeward/runebox-sandbox:v0.4.4@sha256:2d474e36f9e26cff4b14757ab4c26dd239e91c14d4b05ca2220fdb7fec7759c1"
+image   = "ghcr.io/runeward-labs/runebox-sandbox:v0.4.4@sha256:2d474e36f9e26cff4b14757ab4c26dd239e91c14d4b05ca2220fdb7fec7759c1"
 workdir = "/workspace"
 
 # Start with no outbound network access. Add only the hosts the task needs.

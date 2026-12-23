@@ -10,8 +10,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GITHUB_REPOSITORY = "Runeeward/RuneBox"
+GITHUB_REPOSITORY = "Runeward-Labs/RuneBox"
 GITHUB_URL = f"https://github.com/{GITHUB_REPOSITORY}"
+MCP_NAME = "io.github.Runeward-Labs/runebox"
+MCP_IMAGE = "ghcr.io/runeward-labs/runebox"
 
 
 def python_project_version() -> str:
@@ -144,8 +146,14 @@ def main() -> int:
         )
 
     image = manifest["packages"][0]["identifier"]
-    if not image.endswith(f":v{actual}"):
-        raise SystemExit(f"MCP OCI image {image!r} does not match v{actual}")
+    if image != f"{MCP_IMAGE}:v{actual}":
+        raise SystemExit(f"MCP OCI image {image!r} must be {MCP_IMAGE}:v{actual}")
+    if manifest["name"] != MCP_NAME or manifest["repository"]["url"] != GITHUB_URL:
+        raise SystemExit(f"MCP manifest must name {MCP_NAME!r} and {GITHUB_URL!r}")
+    # The registry accepts the image only when its label equals the name.
+    dockerfile = (ROOT / "deploy/Dockerfile").read_text(encoding="utf-8")
+    if f'LABEL io.modelcontextprotocol.server.name="{MCP_NAME}"\n' not in dockerfile:
+        raise SystemExit(f"deploy/Dockerfile must label the image {MCP_NAME!r}")
 
     if plugin.get("name") != plugin_root.name:
         raise SystemExit("Codex plugin name must match its directory")
