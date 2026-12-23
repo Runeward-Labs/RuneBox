@@ -21,7 +21,7 @@ ws@8.23.1:lib/vscode/node_modules \
 zod@4.6.7:lib/vscode/node_modules \
 zod@4.6.7:lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules"
 
-FROM codercom/code-server:4.150.0-noble@sha256:064bed91becf276647abee24a2943a900df2792cde39277d389ee71f9e8118d1 AS code-server-security-patches
+FROM codercom/code-server:4.151.0-noble@sha256:506d084fb5cc177a0908280308272b0fe504e62194492c2e55a4afc34fccf235 AS code-server-security-patches
 
 ARG CODE_SERVER_PATCHES
 USER root
@@ -34,7 +34,7 @@ RUN [ -n "${CODE_SERVER_PATCHES}" ] \
          npm install --prefix "/tmp/security-patches/${pkg}" --omit=dev --ignore-scripts --no-package-lock "${pkg}" || exit 1; \
        done
 
-FROM codercom/code-server:4.150.0-noble@sha256:064bed91becf276647abee24a2943a900df2792cde39277d389ee71f9e8118d1 AS ide
+FROM codercom/code-server:4.151.0-noble@sha256:506d084fb5cc177a0908280308272b0fe504e62194492c2e55a4afc34fccf235 AS ide
 
 ARG CODE_SERVER_PATCHES
 USER root
